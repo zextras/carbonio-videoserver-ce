@@ -1,3 +1,9 @@
+## [1.4.5](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.4...v1.4.5) (2026-11-30)
+
+### Bug Fixes
+
+* [CO-4921] render the service-discover hcl from a packaged template ([#150](https://github.com/zextras/carbonio-videoserver-ce/issues/150)) ([e5d712b](https://github.com/zextras/carbonio-videoserver-ce/commit/e5d712b234a17efee297c029fe1f862c59979e1c)), closes [zextras/carbonio-user-management#219](https://github.com/zextras/carbonio-user-management/issues/219)
+
 ## [1.4.4](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.3...v1.4.4) (2026-11-26)
 
 ## [1.4.3](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.2...v1.4.3) (2026-11-26)
