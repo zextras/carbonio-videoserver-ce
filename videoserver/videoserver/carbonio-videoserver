@@ -87,7 +87,6 @@ service-discover service-token prune-legacy --service carbonio-videoserver --pol
 export -n CONSUL_HTTP_TOKEN
 
 trap - EXIT
-RC="$?"
 cat << 'EOF'
 
 Sidecar Config (overridable by /etc/zextras/service-discover/carbonio-videoserver.env, apply with carbonio-videoserver setup)
@@ -100,4 +99,3 @@ Sidecar Config (overridable by /etc/zextras/service-discover/carbonio-videoserve
 └────────────────┴─────────┘
 
 EOF
-exit "${RC}"
