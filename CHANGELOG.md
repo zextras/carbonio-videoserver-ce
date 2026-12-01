@@ -1,3 +1,5 @@
+## [1.4.7](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.6...v1.4.7) (2026-12-01)
+
 ## [1.4.6](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.5...v1.4.6) (2026-12-01)
 
 ## [1.4.5](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.4...v1.4.5) (2026-11-30)
