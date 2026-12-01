@@ -1,3 +1,9 @@
+## [1.4.8](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.7...v1.4.8) (2026-12-01)
+
+### Bug Fixes
+
+* **events:** keep retrying the broker when janus starts without it ([#144](https://github.com/zextras/carbonio-videoserver-ce/issues/144)) ([9102941](https://github.com/zextras/carbonio-videoserver-ce/commit/9102941b2b7dcb0df00d6979fd52de50e10f1b91))
+
 ## [1.4.7](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.6...v1.4.7) (2026-12-01)
 
 ## [1.4.6](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.5...v1.4.6) (2026-12-01)
