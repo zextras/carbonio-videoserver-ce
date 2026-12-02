@@ -73,7 +73,7 @@ file_mode() {
 "$CONFIGS"
 assert_contains "$JANUS_CFG" 'api_secret = "api/secret+=="'
 assert_contains "$JANUS_CFG" 'nat_1_1_mapping = "203.0.113.7"'
-assert_matches "$JANUS_CFG" '^[[:space:]]*#keep_private_host = true'
+assert_matches "$JANUS_CFG" '^[[:space:]]*keep_private_host = true'
 assert_contains "$EVH_CFG" 'username = "janus"'
 assert_contains "$EVH_CFG" 'password = "pa/ss&w|o\"rd\\x"'
 [[ "$(file_mode "$JANUS_CFG")" == 640 ]] || fail "fresh janus.jcfg has mode $(file_mode "$JANUS_CFG")"
