@@ -1,3 +1,9 @@
+## [1.4.9](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.8...v1.4.9) (2026-12-01)
+
+### Bug Fixes
+
+* expire sessions idle for 12 hours ([#148](https://github.com/zextras/carbonio-videoserver-ce/issues/148)) ([1281594](https://github.com/zextras/carbonio-videoserver-ce/commit/1281594ba58689d7c8d96d523958fdd167eea753))
+
 ## [1.4.8](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.7...v1.4.8) (2026-12-01)
 
 ### Bug Fixes

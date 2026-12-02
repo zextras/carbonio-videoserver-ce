@@ -1,7 +1,7 @@
 _pkgver="1.4.0"
 pkgbase="carbonio-videoserver"
 pkgname=("${pkgbase}-ce" "${pkgbase}-confs-ce")
-pkgver="1.4.8"
+pkgver="1.4.9"
 pkgrel="1"
 pkgdesc="An open source, general purpose, WebRTC server"
 arch=('x86_64')
@@ -136,7 +136,7 @@ sha256sums=(
   'e9356df33318d350c0eec141b4bb2dc728efa44f031afb9349c5aaa806574379'
   '20a666472fb5fc41fad08ca51de291f4b65b98ffc77e6a79636674a890ed1b1c'
   'f93b86989d642c9879e86b7b24b7144fd300c7e40e77934a2c9cc4261fed9068'
-  '774605dae5b8ca992c4e862efbe848e8d2adc8fa2df6f7bf6ec62f9f14dfe40b'
+  'd272e7f8f349a6732819a88f80c660a331d4d01fd37a1194db1c09b4bd50be37'
   '2039c8903202d0384443582218faa66a021d279b22a5a72a40c0b5cf427715fe'
   'c33707f44368f3ff6bd0335eff484e0fcd3c56837b1a2a6f1be3902c9045ce6c'
   '91ff9b22276484258f55e9b57bf4898e9c2121d720ff56587d014d9d5c965ede'
