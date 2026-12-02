@@ -1,3 +1,9 @@
+## [1.4.10](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.9...v1.4.10) (2026-12-02)
+
+### Bug Fixes
+
+* enable keep_private_host by default in Janus ([#154](https://github.com/zextras/carbonio-videoserver-ce/issues/154)) ([78596db](https://github.com/zextras/carbonio-videoserver-ce/commit/78596db22c86fb79c495e9c5514ff4fd204c9dc5))
+
 ## [1.4.9](https://github.com/zextras/carbonio-videoserver-ce/compare/v1.4.8...v1.4.9) (2026-12-01)
 
 ### Bug Fixes
