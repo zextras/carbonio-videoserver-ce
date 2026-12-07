@@ -1,0 +1,73 @@
+--- a/src/transports/janus_http.c
++++ b/src/transports/janus_http.c
+@@ -110,6 +110,10 @@
+ 	return &janus_http_transport;
+ }
+
++/* Events kept for a session that never long-polls (0 = unlimited) */
++#define DEFAULT_MAX_QUEUED_EVENTS 1
++static uint32_t max_queued_events = DEFAULT_MAX_QUEUED_EVENTS;
++
+ /* MHD uses this value as default */
+ #define DEFAULT_CONNECTION_LIMIT (FD_SETSIZE-4)
+ static unsigned int connection_limit = DEFAULT_CONNECTION_LIMIT;
+@@ -193,6 +197,7 @@
+ 	GList *longpolls;			/* Long poll connection */
+ 	janus_mutex mutex;			/* Mutex to lock this instance */
+ 	volatile gint destroyed;	/* Whether this session has been destroyed */
++	volatile gint longpolled;	/* Whether this session ever received a long poll */
+ 	janus_refcount ref;			/* Reference counter for this session */
+ } janus_http_session;
+ /* We keep track of created sessions as we handle long polls */
+@@ -721,6 +726,12 @@
+ 			JANUS_LOG(LOG_ERR, "Invalid mhd_connection_limit (%s), falling back to default\n", item->value);
+ 			connection_limit = DEFAULT_CONNECTION_LIMIT;
+ 		}
++		item = janus_config_get(config, config_general, janus_config_type_item, "max_queued_events");
++		if(item && item->value && janus_string_to_uint32(item->value, &max_queued_events) < 0) {
++			JANUS_LOG(LOG_ERR, "Invalid max_queued_events (%s), falling back to default\n", item->value);
++			max_queued_events = DEFAULT_MAX_QUEUED_EVENTS;
++		}
++		JANUS_LOG(LOG_INFO, "Sessions that never long-poll keep at most %"SCNu32" events (0 = unlimited)\n", max_queued_events);
+ 		/* Should we set the debug flag in libmicrohttpd? */
+ 		item = janus_config_get(config, config_general, janus_config_type_item, "mhd_debug");
+ 		if(item && item->value && janus_is_true(item->value))
+@@ -1080,6 +1091,14 @@
+ 			}
+ 			session->longpolls = g_list_remove(session->longpolls, transport);
+ 		}
++		if(max_queued_events > 0 && !g_atomic_int_get(&session->longpolled)) {
++			while(g_async_queue_length(session->events) > (gint)max_queued_events) {
++				json_t *oldest = g_async_queue_try_pop(session->events);
++				if(oldest == NULL)
++					break;
++				json_decref(oldest);
++			}
++		}
+ 		janus_mutex_unlock(&session->mutex);
+ 		janus_refcount_decrease(&session->ref);
+ 	} else {
+@@ -1149,6 +1168,7 @@
+ 	session->longpolls = NULL;
+ 	janus_mutex_init(&session->mutex);
+ 	g_atomic_int_set(&session->destroyed, 0);
++	g_atomic_int_set(&session->longpolled, 0);
+ 	janus_refcount_init(&session->ref, janus_http_session_free);
+ 	g_hash_table_insert(sessions, janus_uint64_dup(session_id), session);
+ 	janus_mutex_unlock(&sessions_mutex);
+@@ -1178,6 +1198,7 @@
+ 	session->longpolls = NULL;
+ 	janus_mutex_init(&session->mutex);
+ 	g_atomic_int_set(&session->destroyed, 0);
++	g_atomic_int_set(&session->longpolled, 0);
+ 	janus_refcount_init(&session->ref, janus_http_session_free);
+ 	janus_mutex_lock(&sessions_mutex);
+ 	g_hash_table_insert(sessions, janus_uint64_dup(session_id), session);
+@@ -1645,6 +1666,7 @@
+ 		}
+ 		janus_refcount_increase(&session->ref);
+ 		janus_mutex_unlock(&sessions_mutex);
++		g_atomic_int_set(&session->longpolled, 1);
+ 		/* How many messages can we send back in a single response? (just one by default) */
+ 		int max_events = 1;
+ 		const char *maxev = MHD_lookup_connection_value(connection, MHD_GET_ARGUMENT_KIND, "maxev");

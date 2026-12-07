@@ -108,6 +108,7 @@ priority="important"
 source=(
   "https://github.com/meetecho/janus-gateway/archive/refs/tags/v${_pkgver}.tar.gz"
   "janus.eventhandler.rabbitmqevh.reconnect.patch"
+  "janus.transport.http.max-queued-events.patch"
   "621-carbonio-videoserver.sh"
   "carbonio-videoserver"
   "carbonio-videoserver-template.hcl"
@@ -128,6 +129,7 @@ source=(
 sha256sums=(
   'ba0d588ad2500e98cdc82e3dc2051c37ba52fa4ff374d92cfcd1145eb4315596'
   '986c8ce2e8a0e58117579bba8a7350d7c49cb0bb3c6e3333501309bbac87780c'
+  'ecefcdfd7cbc0197a0213565aef860e025f9eb29653b7bbdb0dd7fbad9570a78'
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
   'd85fbbc8d7f6e719ee9999b0a8012725ec54a417937ac2160e9a7ef29c7590bf'
@@ -140,7 +142,7 @@ sha256sums=(
   '2039c8903202d0384443582218faa66a021d279b22a5a72a40c0b5cf427715fe'
   'c33707f44368f3ff6bd0335eff484e0fcd3c56837b1a2a6f1be3902c9045ce6c'
   '91ff9b22276484258f55e9b57bf4898e9c2121d720ff56587d014d9d5c965ede'
-  'f6a3cd01ca9d91bea54c6b8999cd2db156d2717a46024cd511be250613bf9353'
+  '5ce508711a79db301f45bb40eea8114182fb185d71c9cb332de77c67e3428ddb'
   '172cd1cbe4e4cf029b567e73ccf1cfebe8fecda0d6b2cbe8195cc9a833e7f9c8'
   'cbe699652a2569ac1c5b9d9dd983d8d3788013c346a5c247425e460398771455'
   '53883f4fdfc51da84691ec7ac74378dc8337fb8514ef1de66dc1a24e9b290ba1'
@@ -229,6 +231,7 @@ _postinst_message() {
 prepare() {
   cd "${srcdir}/janus-gateway-${_pkgver}"
   patch -p1 <"${srcdir}/janus.eventhandler.rabbitmqevh.reconnect.patch"
+  patch -p1 <"${srcdir}/janus.transport.http.max-queued-events.patch"
 }
 
 build() {
