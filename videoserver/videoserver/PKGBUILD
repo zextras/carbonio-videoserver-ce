@@ -233,7 +233,7 @@ prepare() {
 
 build() {
   cd "${srcdir}/janus-gateway-${_pkgver}"
-  export CFLAGS="-I/opt/zextras/common/include -ffile-prefix-map=${srcdir}=."
+  export CFLAGS="-O2 -I/opt/zextras/common/include -ffile-prefix-map=${srcdir}=."
   export LDFLAGS="-Wl,-rpath,/opt/zextras/common/lib \
     -Wl,-rpath,/opt/zextras/common/lib64 \
     -Wl,-rpath-link,/opt/zextras/common/lib \
