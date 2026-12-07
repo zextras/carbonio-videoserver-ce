@@ -361,12 +361,6 @@ postrm__yum() {
   fi
 }
 
-preinst__apt() {
-  if [ -d /run/systemd/system ]; then
-    systemd stop videoserver.service >/dev/null || true
-  fi
-}
-
 preinst__yum() {
   getent group videoserver >/dev/null || groupadd -r videoserver
   getent passwd videoserver >/dev/null \
