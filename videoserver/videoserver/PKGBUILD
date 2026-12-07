@@ -111,6 +111,7 @@ source=(
   "janus.transport.http.max-queued-events.patch"
   "janus.plugin.audiobridge.istalking-room-once.patch"
   "janus.plugin.audiobridge.encode-once.patch"
+  "janus.plugin.audiobridge.limiter-sse42.patch"
   "621-carbonio-videoserver.sh"
   "carbonio-videoserver"
   "carbonio-videoserver-template.hcl"
@@ -134,6 +135,7 @@ sha256sums=(
   '280c919ec918bb922823655bc2ecdb6a1a6f3fa3c53934a6703c6795bb8112a3'
   '383d80b53da079382718390224104940143440b416d2ef073c671fc49f0324a4'
   '6323dea1fcbafb4949036008a652abeb39dca36ec0b2c6bc9b1527ac589bb11a'
+  '54eb5e5adc85d67ed44883d437bcb008d69a896ec5afababdf21a70b09d7bb46'
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
   'd85fbbc8d7f6e719ee9999b0a8012725ec54a417937ac2160e9a7ef29c7590bf'
@@ -238,6 +240,7 @@ prepare() {
   patch -p1 <"${srcdir}/janus.transport.http.max-queued-events.patch"
   patch -p1 <"${srcdir}/janus.plugin.audiobridge.istalking-room-once.patch"
   patch -p1 <"${srcdir}/janus.plugin.audiobridge.encode-once.patch"
+  patch -p1 <"${srcdir}/janus.plugin.audiobridge.limiter-sse42.patch"
 }
 
 build() {
