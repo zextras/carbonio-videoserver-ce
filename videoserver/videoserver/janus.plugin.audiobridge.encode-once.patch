@@ -1,0 +1,309 @@
+--- a/src/plugins/janus_audiobridge.c
++++ b/src/plugins/janus_audiobridge.c
+@@ -52,6 +52,8 @@
+ 	lock_record = true|false (whether recordings can only be started/stopped if the secret is provided, default=false)
+ 	allow_rtp_participants = true|false (whether participants should be allowed to join
+ 		via plain RTP as well, rather than just WebRTC, default=false)
++	encode_once = true|false (whether muted listeners with the room's default Opus settings
++		share a single encode of the mix, default=encode_once in the general section)
+ 	groups = optional, non-hierarchical, array of groups to tag participants, for external forwarding purposes only
+
+ 		[The following lines are only needed if you want the mixed audio
+@@ -159,6 +161,7 @@
+ 	"mjrs_dir" : "</path/to/, optional>",
+ 	"lock_record" : <true|false, whether the room recording state can only be changed providing the secret, default=false>,
+ 	"allow_rtp_participants" : <true|false, whether participants should be allowed to join via plain RTP as well, default=false>,
++	"encode_once" : <true|false, whether muted listeners with the room's default Opus settings share a single encode of the mix, default=encode_once in the plugin configuration>,
+ 	"groups" : [ non-hierarchical array of string group names to use to gat participants, for external forwarding purposes only, optional]
+ }
+ \endverbatim
+@@ -478,6 +481,7 @@
+ 			"spatial_audio" : <true|false, whether the mix has spatial audio (stereo)>,
+ 			"use_limiter" : <true|false, whether audio limiter is enabled for this room>
+ 			"record" : <true|false, whether the room is being recorded>,
++			"encode_once" : <true|false, whether muted listeners share a single encode of the mix>,
+ 			"num_participants" : <count of the participants>
+ 		},
+ 		// Other rooms
+@@ -1355,6 +1359,7 @@
+ 	{"mjrs_dir", JSON_STRING, 0},
+ 	{"lock_record", JANUS_JSON_BOOL, 0},
+ 	{"allow_rtp_participants", JANUS_JSON_BOOL, 0},
++	{"encode_once", JANUS_JSON_BOOL, 0},
+ 	{"permanent", JANUS_JSON_BOOL, 0},
+ 	{"audiolevel_ext", JANUS_JSON_BOOL, 0},
+ 	{"audiolevel_event", JANUS_JSON_BOOL, 0},
+@@ -1487,6 +1492,7 @@
+ static volatile gint initialized = 0, stopping = 0;
+ static gboolean notify_events = TRUE;
+ static gboolean string_ids = FALSE;
++static gboolean encode_once = TRUE;
+ static gboolean ipv6_disabled = FALSE;
+ static janus_callbacks *gateway = NULL;
+ static GThread *handler_thread;
+@@ -1550,6 +1556,8 @@
+ 	volatile gint wav_header_added;	/* If wav header is added in recording file */
+ 	gint64 rec_start_time;		/* Time when recording started for generating file name */
+ 	gboolean allow_plainrtp;	/* Whether plain RTP participants are allowed*/
++	gboolean encode_once;
++	gboolean encode_once_explicit;
+ 	gboolean destroy;			/* Value to flag the room for destruction */
+ 	GHashTable *participants;	/* Map of participants */
+ 	GHashTable *anncs;			/* Map of announcements */
+@@ -1837,6 +1845,7 @@
+ 	OpusDecoder *decoder;		/* Opus decoder instance */
+ 	gboolean fec;				/* Opus FEC (from Janus to user) status */
+ 	int expected_loss;			/* Percentage of expected loss, to configure libopus outgoing FEC behaviour (default=0, no FEC even if negotiated) */
++	gboolean in_last_mix;
+ 	uint32_t last_timestamp;	/* Last in seq timestamp */
+ 	uint16_t last_seq; 		/* Last sequence number */
+ 	gboolean jb_seq_init;		/* Whether jb_last_seq/jb_ext_seq have been initialized */
+@@ -1867,6 +1876,7 @@
+ 	uint32_t timestamp;
+ 	uint16_t seq_number;
+ 	gboolean silence;
++	gboolean encoded;
+ } janus_audiobridge_rtp_relay_packet;
+
+ /* Buffered audio/video packet */
+@@ -2366,6 +2376,35 @@
+ 	return 0;
+ }
+
++static OpusEncoder *janus_audiobridge_shared_encoder_create(janus_audiobridge_room *audiobridge, gboolean fec) {
++	int error = 0;
++	OpusEncoder *encoder = opus_encoder_create(audiobridge->sampling_rate, 1, OPUS_APPLICATION_VOIP, &error);
++	if(error != OPUS_OK)
++		return NULL;
++	opus_int32 bandwidth = OPUS_BANDWIDTH_WIDEBAND;
++	if(audiobridge->sampling_rate == 8000)
++		bandwidth = OPUS_BANDWIDTH_NARROWBAND;
++	else if(audiobridge->sampling_rate == 12000)
++		bandwidth = OPUS_BANDWIDTH_MEDIUMBAND;
++	else if(audiobridge->sampling_rate == 24000)
++		bandwidth = OPUS_BANDWIDTH_SUPERWIDEBAND;
++	else if(audiobridge->sampling_rate == 48000)
++		bandwidth = OPUS_BANDWIDTH_FULLBAND;
++	opus_encoder_ctl(encoder, OPUS_SET_MAX_BANDWIDTH(bandwidth));
++	opus_encoder_ctl(encoder, OPUS_SET_INBAND_FEC(fec));
++	opus_encoder_ctl(encoder, OPUS_SET_PACKET_LOSS_PERC(audiobridge->default_expectedloss));
++	opus_encoder_ctl(encoder, OPUS_SET_COMPLEXITY(DEFAULT_COMPLEXITY));
++	if(audiobridge->default_bitrate > 0)
++		opus_encoder_ctl(encoder, OPUS_SET_BITRATE(audiobridge->default_bitrate));
++	return encoder;
++}
++
++static gboolean janus_audiobridge_has_default_encoder(janus_audiobridge_room *audiobridge, janus_audiobridge_participant *p) {
++	return p->codec == JANUS_AUDIOCODEC_OPUS && !p->stereo && p->sampling_rate == audiobridge->sampling_rate &&
++		p->opus_complexity == DEFAULT_COMPLEXITY && p->opus_bitrate == audiobridge->default_bitrate &&
++		p->expected_loss == (int)audiobridge->default_expectedloss;
++}
++
+ static int janus_audiobridge_create_opus_encoder_if_needed(janus_audiobridge_room *audiobridge) {
+ 	if(audiobridge->rtp_encoder != NULL) {
+ 		return 0;
+@@ -2643,6 +2682,10 @@
+ 		if(string_ids) {
+ 			JANUS_LOG(LOG_INFO, "AudioBridge will use alphanumeric IDs, not numeric\n");
+ 		}
++		janus_config_item *eo = janus_config_get(config, config_general, janus_config_type_item, "encode_once");
++		if(eo != NULL && eo->value != NULL)
++			encode_once = janus_is_true(eo->value);
++		JANUS_LOG(LOG_INFO, "AudioBridge encode-once for muted listeners: %s\n", encode_once ? "enabled" : "disabled");
+ 		janus_config_item *lip = janus_config_get(config, config_general, janus_config_type_item, "local_ip");
+ 		if(lip && lip->value) {
+ 			/* Verify that the address is valid */
+@@ -2742,6 +2785,7 @@
+ 			janus_config_item *mjrsdir = janus_config_get(config, cat, janus_config_type_item, "mjrs_dir");
+ 			janus_config_item *lock_record = janus_config_get(config, cat, janus_config_type_item, "lock_record");
+ 			janus_config_item *allowrtp = janus_config_get(config, cat, janus_config_type_item, "allow_rtp_participants");
++			janus_config_item *encodeonce = janus_config_get(config, cat, janus_config_type_item, "encode_once");
+ 			if(sampling == NULL || sampling->value == NULL) {
+ 				JANUS_LOG(LOG_ERR, "Can't add the AudioBridge room, missing mandatory information...\n");
+ 				cl = cl->next;
+@@ -2899,6 +2943,8 @@
+ 			audiobridge->allow_plainrtp = FALSE;
+ 			if(allowrtp && allowrtp->value)
+ 				audiobridge->allow_plainrtp = janus_is_true(allowrtp->value);
++			audiobridge->encode_once_explicit = (encodeonce && encodeonce->value);
++			audiobridge->encode_once = audiobridge->encode_once_explicit ? janus_is_true(encodeonce->value) : encode_once;
+ 			audiobridge->destroy = 0;
+ 			audiobridge->participants = g_hash_table_new_full(
+ 				string_ids ? g_str_hash : g_int64_hash, string_ids ? g_str_equal : g_int64_equal,
+@@ -3350,6 +3396,7 @@
+ 		json_t *mjrsdir = json_object_get(root, "mjrs_dir");
+ 		json_t *lock_record = json_object_get(root, "lock_record");
+ 		json_t *allowrtp = json_object_get(root, "allow_rtp_participants");
++		json_t *encodeonce = json_object_get(root, "encode_once");
+ 		json_t *permanent = json_object_get(root, "permanent");
+ 		json_t *use_limiter = json_object_get(root, "use_limiter");
+ 		if(allowed) {
+@@ -3578,6 +3625,8 @@
+ 		audiobridge->allow_plainrtp = FALSE;
+ 		if(allowrtp && json_is_true(allowrtp))
+ 			audiobridge->allow_plainrtp = TRUE;
++		audiobridge->encode_once_explicit = (encodeonce != NULL);
++		audiobridge->encode_once = encodeonce ? json_is_true(encodeonce) : encode_once;
+ 		audiobridge->destroy = 0;
+ 		audiobridge->participants = g_hash_table_new_full(
+ 			string_ids ? g_str_hash : g_int64_hash, string_ids ? g_str_equal : g_int64_equal,
+@@ -3701,6 +3750,8 @@
+ 				janus_config_add(config, c, janus_config_item_create("use_limiter", "true"));
+ 			if(audiobridge->allow_plainrtp)
+ 				janus_config_add(config, c, janus_config_item_create("allow_rtp_participants", "true"));
++			if(audiobridge->encode_once_explicit)
++				janus_config_add(config, c, janus_config_item_create("encode_once", audiobridge->encode_once ? "true" : "false"));
+ 			if(audiobridge->groups) {
+ 				/* Save array of groups */
+ 				janus_config_array *gl = janus_config_array_create("groups");
+@@ -3891,6 +3942,8 @@
+ 				janus_config_add(config, c, janus_config_item_create("use_limiter", "true"));
+ 			if(audiobridge->allow_plainrtp)
+ 				janus_config_add(config, c, janus_config_item_create("allow_rtp_participants", "true"));
++			if(audiobridge->encode_once_explicit)
++				janus_config_add(config, c, janus_config_item_create("encode_once", audiobridge->encode_once ? "true" : "false"));
+ 			if(audiobridge->groups) {
+ 				/* Save array of groups */
+ 				janus_config_array *gl = janus_config_array_create("groups");
+@@ -4227,6 +4280,7 @@
+ 			json_object_set_new(rl, "record", g_atomic_int_get(&room->record) ? json_true() : json_false());
+ 			json_object_set_new(rl, "lock_record", room->lock_record ? json_true() : json_false());
+ 			json_object_set_new(rl, "muted", room->muted ? json_true() : json_false());
++			json_object_set_new(rl, "encode_once", room->encode_once ? json_true() : json_false());
+ 			json_object_set_new(rl, "num_participants", json_integer(g_hash_table_size(room->participants)));
+ 			json_array_append_new(list, rl);
+ 			janus_refcount_decrease(&room->ref);
+@@ -8826,6 +8880,12 @@
+ 	guint16 seq = 0;
+ 	guint32 ts = 0;
+
++	gboolean share_encode = audiobridge->encode_once && !audiobridge->spatial_audio && groups_num == 0;
++	OpusEncoder *shared_encoder[2] = { NULL, NULL };
++	unsigned char shared_payload[2][1500-12];
++	opus_int32 shared_length[2] = { -1, -1 };
++	gboolean shared_idle[2] = { TRUE, TRUE };
++
+ 	g_atomic_int_set(&audiobridge->wav_header_added, 0);
+ 	/* Loop */
+ 	int i=0;
+@@ -8869,6 +8929,7 @@
+ 		if((count+rf_count+pf_count) == 0) {
+ 			janus_mutex_unlock_nodebug(&audiobridge->mutex);
+ 			/* No participant and RTP forwarders, do nothing */
++			shared_length[0] = shared_length[1] = -1;
+ 			if(prev_count > 0) {
+ 				JANUS_LOG(LOG_INFO, "Last user/forwarder/file just left room %s, going idle...\n", audiobridge->room_id_str);
+ 				prev_count = 0;
+@@ -9179,6 +9240,9 @@
+ 			}
+ 		}
+ 		/* Send proper packet to each participant (remove own contribution) */
++		shared_idle[0] = shared_length[0] < 0;
++		shared_idle[1] = shared_length[1] < 0;
++		shared_length[0] = shared_length[1] = -1;
+ 		ps = participants_list;
+ 		while(ps) {
+ 			janus_audiobridge_participant *p = (janus_audiobridge_participant *)ps->data;
+@@ -9189,12 +9253,16 @@
+ 				continue;
+ 			}
+ 			janus_audiobridge_rtp_relay_packet *pkt = NULL;
++			gboolean listener = FALSE;
+ 			janus_mutex_lock(&p->qmutex);
+ 			if(g_atomic_int_get(&p->active) && !p->muted && p->inbuf) {
+ 				GList *first = g_list_first(p->inbuf);
+ 				pkt = (janus_audiobridge_rtp_relay_packet *)(first ? first->data : NULL);
+ 				p->inbuf = g_list_delete_link(p->inbuf, first);
+ 			}
++			/* Only muted participants share: an unmuted one with no frame in this tick keeps its own encoder */
++			if(share_encode && g_atomic_int_get(&p->active) && (p->muted || (audiobridge->muted && !p->admin)))
++				listener = TRUE;
+ 			janus_mutex_unlock(&p->qmutex);
+ 			/* Remove the participant's own contribution */
+ 			curBuffer = (opus_int16 *)((pkt && pkt->length && !pkt->silence) ? pkt->data : NULL);
+@@ -9237,10 +9305,34 @@
+ 			} else {
+ 				mixBuffer = fullmix_buffer;
+ 			}
++			/* The shared encoder's lookahead still holds the previous mix: wait a tick after leaving it */
++			int sk = (listener && curBuffer == NULL && !p->in_last_mix && janus_audiobridge_has_default_encoder(audiobridge, p)) ?
++				((p->fec && audiobridge->default_expectedloss > 0) ? 1 : 0) : -1;
++			p->in_last_mix = (curBuffer != NULL);
++			if(sk >= 0 && shared_length[sk] < 0) {
++				if(shared_encoder[sk] == NULL) {
++					shared_encoder[sk] = janus_audiobridge_shared_encoder_create(audiobridge, sk == 1);
++					if(shared_encoder[sk] == NULL) {
++						JANUS_LOG(LOG_ERR, "[%s] Error creating the shared Opus encoder, encoding for each participant\n", audiobridge->room_id_str);
++						share_encode = FALSE;
++					}
++				} else if(shared_idle[sk]) {
++					opus_encoder_ctl(shared_encoder[sk], OPUS_RESET_STATE);
++				}
++				shared_length[sk] = shared_encoder[sk] ?
++					opus_encode(shared_encoder[sk], fullmix_buffer, samples, shared_payload[sk], sizeof(shared_payload[sk])) : 0;
++				if(shared_length[sk] < 0) {
++					JANUS_LOG(LOG_ERR, "[Opus] Ops! got an error encoding the shared Opus frame: %d (%s)\n", shared_length[sk], opus_strerror(shared_length[sk]));
++					shared_length[sk] = 0;
++				}
++			}
+ 			/* Enqueue this mixed frame for encoding in the participant thread */
+ 			janus_audiobridge_rtp_relay_packet *mixedpkt = g_malloc(sizeof(janus_audiobridge_rtp_relay_packet));
+-			mixedpkt->data = g_malloc(samples*2);
+-			if(p->codec != JANUS_AUDIOCODEC_OPUS && audiobridge->sampling_rate != 8000) {
++			mixedpkt->encoded = (sk >= 0 && shared_length[sk] > 0);
++			mixedpkt->data = g_malloc(mixedpkt->encoded ? shared_length[sk] : samples*2);
++			if(mixedpkt->encoded) {
++				memcpy(mixedpkt->data, shared_payload[sk], shared_length[sk]);
++			} else if(p->codec != JANUS_AUDIOCODEC_OPUS && audiobridge->sampling_rate != 8000) {
+ 				/* Downsample this from whatever the mixer uses */
+ 				i = janus_audiobridge_resample(mixBuffer, samples, audiobridge->sampling_rate, (int16_t *)mixedpkt->data, 8000);
+ 				if(i == 0) {
+@@ -9255,7 +9347,7 @@
+ 				/* Just copy */
+ 				memcpy(mixedpkt->data, mixBuffer, samples*2);
+ 			}
+-			mixedpkt->length = samples;	/* We set the number of samples here, not the data length */
++			mixedpkt->length = mixedpkt->encoded ? shared_length[sk] : samples;	/* We set the number of samples here, not the data length (bytes if encoded) */
+ 			mixedpkt->timestamp = ts;
+ 			mixedpkt->seq_number = seq;
+ 			mixedpkt->ssrc = audiobridge->room_ssrc;
+@@ -9404,6 +9496,10 @@
+ 	g_free(per_sample_scaling_factors);
+ 	g_free(scaling_factors);
+ 	g_free(groupBuffers);
++	for(index=0; index<2; index++) {
++		if(shared_encoder[index])
++			opus_encoder_destroy(shared_encoder[index]);
++	}
+ 	if(groupEncoders) {
+ 		for(index=0; index<groups_num; index++) {
+ 			if(groupEncoders[index])
+@@ -9449,7 +9545,7 @@
+ 	int jitter_ticks = 0;
+ 	janus_rtp_header *rtp = NULL;
+ 	gint64 now = janus_get_monotonic_time(), before = now;
+-	gboolean first = TRUE;
++	gboolean first = TRUE, shared = FALSE;
+ 	int ret = 0;
+ 	int lost_packets_gap = 0;
+
+@@ -9686,12 +9782,18 @@
+ 				opus_int16 *outBuffer = (opus_int16 *)mixedpkt->data;
+ 				janus_mutex_lock(&participant->encoding_mutex);
+ 				/* Encode raw frame to Opus */
+-				if(participant->encoder) {
++				if(participant->encoder && !mixedpkt->encoded) {
++					if(shared)
++						opus_encoder_ctl(participant->encoder, OPUS_RESET_STATE);
+ 					outpkt->length = opus_encode(participant->encoder, outBuffer,
+ 						participant->stereo ? mixedpkt->length/2 : mixedpkt->length, payload+12, 1500-12);
++				} else if(participant->encoder) {
++					memcpy(payload+12, mixedpkt->data, mixedpkt->length);
++					outpkt->length = mixedpkt->length;
+ 				} else {
+ 					outpkt->length = 0;
+ 				}
++				shared = mixedpkt->encoded;
+ 				janus_mutex_unlock(&participant->encoding_mutex);
+ 				if(outpkt->length < 0) {
+ 					JANUS_LOG(LOG_ERR, "[Opus] Ops! got an error encoding the Opus frame: %d (%s)\n", outpkt->length, opus_strerror(outpkt->length));
