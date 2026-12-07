@@ -1,7 +1,7 @@
 --- a/src/events/janus_rabbitmqevh.c
 +++ b/src/events/janus_rabbitmqevh.c
 @@ -106,6 +106,14 @@
- 
+
  /* RabbitMQ session */
  static amqp_connection_state_t rmq_conn;
 +/* Events are dropped while the broker is unreachable: log when that starts and when it ends */
@@ -14,43 +14,65 @@
 +static guint rmq_failed_attempts = 0;
  static amqp_channel_t rmq_channel = 0;
  static amqp_bytes_t rmq_exchange;
- 
-@@ -292,10 +300,13 @@
+
+@@ -123,8 +131,6 @@
+ static uint16_t heartbeat = 0;
+ static gboolean block_startup_until_connected = FALSE;
+ static uint16_t retry_interval = 5;
+-static guint rmq_reconnect_backoff_initial = 100000;
+-static gfloat rmq_reconnect_backoff_multiplier = 1.5;
+ static uint16_t rmqport = AMQP_PROTOCOL_PORT;
+ static gboolean declare_outgoing_queue = TRUE;
+
+@@ -306,23 +312,25 @@
  		JANUS_LOG(LOG_INFO, "RabbitMQEventHandler: enabled, %s:%d (%s) exch: (%s) exchange_type:%s\n", rmqhost, rmqport, route_key, exchange,exchange_type);
  	}
- 
+
 -	/* Connect */
--	int result = janus_rabbitmqevh_connect();
--	if(result < 0) {
++	/* Connect: Janus ignores a failed init, so unless startup must block, let the heartbeat thread retry */
+ 	int result = -1;
+ 	while(!g_atomic_int_get(&stopping)) {
+ 		result = janus_rabbitmqevh_connect();
+-		if(result == 0)
++		if(result == 0 || !block_startup_until_connected)
+ 			break;
+ 		if(rmq_conn) {
+ 			amqp_destroy_connection(rmq_conn);
+ 			rmq_conn = NULL;
+ 		}
+-		if(!block_startup_until_connected)
+-			break;
+ 		JANUS_LOG(LOG_WARN, "RabbitMQEventHandler: Connection failed, retrying in %u seconds\n", retry_interval);
+ 		g_usleep((gulong)retry_interval * 1000000);
+ 	}
+ 	if(result < 0) {
 -		goto error;
-+	/* Connect: Janus ignores a failed init, so let the heartbeat thread retry instead */
-+	if(janus_rabbitmqevh_connect() < 0) {
 +		if(heartbeat == 0)
 +			goto error;
 +		JANUS_LOG(LOG_WARN, "RabbitMQEventHandler: broker not reachable yet, retrying every %d seconds\n", RMQ_RETRY_SECONDS);
 +		rmq_retrying = TRUE;
 +		rmq_failed_attempts = 1;
  	}
- 
+
  	/* Initialize the events queue */
-@@ -344,6 +355,7 @@
+@@ -375,6 +383,7 @@
  }
- 
+
  int janus_rabbitmqevh_connect(void) {
 +	int fail_level = rmq_failed_attempts == 0 ? LOG_ERR : LOG_VERB;
  	rmq_conn = amqp_new_connection();
  	amqp_socket_t *socket = NULL;
  	int status = AMQP_STATUS_OK;
-@@ -351,7 +363,7 @@
- 	if (ssl_enable) {
+@@ -382,7 +391,7 @@
+ 	if(ssl_enable) {
  		socket = amqp_ssl_socket_new(rmq_conn);
  		if(socket == NULL) {
 -			JANUS_LOG(LOG_FATAL, "RabbitMQEventHandler: Can't connect to RabbitMQ server: error creating socket...\n");
 +			JANUS_LOG(fail_level, "RabbitMQEventHandler: Can't connect to RabbitMQ server: error creating socket...\n");
  			return -1;
  		}
- 
-@@ -361,21 +373,21 @@
+
+@@ -392,21 +401,21 @@
  		if(ssl_cacert_file) {
  			status = amqp_ssl_socket_set_cacert(socket, ssl_cacert_file);
  			if(status != AMQP_STATUS_OK) {
@@ -75,7 +97,7 @@
  			return -1;
  		}
  	}
-@@ -383,13 +395,13 @@
+@@ -414,13 +423,13 @@
  	JANUS_LOG(LOG_VERB, "RabbitMQEventHandler: Connecting to RabbitMQ server...\n");
  	status = amqp_socket_open(socket, rmqhost, rmqport);
  	if(status != AMQP_STATUS_OK) {
@@ -90,8 +112,8 @@
 +		JANUS_LOG(fail_level, "RabbitMQEventHandler: Can't connect to RabbitMQ server: error logging in... %s, %s\n", amqp_error_string2(result.library_error), amqp_method_name(result.reply.id));
  		return -1;
  	}
- 
-@@ -398,7 +410,7 @@
+
+@@ -429,7 +438,7 @@
  	amqp_channel_open(rmq_conn, rmq_channel);
  	result = amqp_get_rpc_reply(rmq_conn);
  	if(result.reply_type != AMQP_RESPONSE_NORMAL) {
@@ -100,7 +122,7 @@
  		return -1;
  	}
  	rmq_exchange = amqp_empty_bytes;
-@@ -408,7 +420,7 @@
+@@ -439,7 +448,7 @@
  		amqp_exchange_declare(rmq_conn, rmq_channel, rmq_exchange, amqp_cstring_bytes(exchange_type), 0, 0, 0, 0, amqp_empty_table);
  		result = amqp_get_rpc_reply(rmq_conn);
  		if(result.reply_type != AMQP_RESPONSE_NORMAL) {
@@ -109,7 +131,7 @@
  			return -1;
  		}
  	}
-@@ -418,12 +430,14 @@
+@@ -449,12 +458,14 @@
  		amqp_queue_declare(rmq_conn, rmq_channel, amqp_cstring_bytes(route_key), 0, 0, 0, 0, amqp_empty_table);
  		result = amqp_get_rpc_reply(rmq_conn);
  		if(result.reply_type != AMQP_RESPONSE_NORMAL) {
@@ -118,14 +140,14 @@
  			return -1;
  		}
  	}
- 
+
  	JANUS_LOG(LOG_INFO, "RabbitMQEventHandler: Connected successfully\n");
 +	rmq_retrying = FALSE;
 +	rmq_failed_attempts = 0;
- 
+
  	return 0;
  }
-@@ -614,9 +628,21 @@
+@@ -645,9 +656,21 @@
  			props.content_type = amqp_cstring_bytes("application/json");
  			amqp_bytes_t message = amqp_cstring_bytes(event_text);
  			janus_mutex_lock(&mutex);
@@ -149,8 +171,13 @@
  			}
  			janus_mutex_unlock(&mutex);
  			free(event_text);
-@@ -643,9 +669,12 @@
- 
+@@ -671,14 +694,15 @@
+ 	timeout.tv_sec = 0;
+ 	timeout.tv_usec = 0;
+ 	amqp_frame_t frame;
+-	guint64 rmq_reconnect_backoff = rmq_reconnect_backoff_initial;
+-	guint64 rmq_reconnect_backoff_max = (guint64)retry_interval * 1000000;
+
  	while(g_atomic_int_get(&initialized) && !g_atomic_int_get(&stopping)) {
  		janus_mutex_lock(&mutex);
 -		amqp_maybe_release_buffers(rmq_conn);
@@ -165,10 +192,10 @@
  		janus_mutex_unlock(&mutex);
  		if(res != AMQP_STATUS_OK) {
  			/* No data */
-@@ -657,18 +686,23 @@
- 
+@@ -690,22 +714,22 @@
+
  			JANUS_LOG(LOG_VERB, "RabbitMQEventHandler: Error on amqp_simple_wait_frame_noblock: %d (%s)\n", res, amqp_error_string2(res));
- 
+
 +			janus_mutex_lock(&mutex);
  			if(rmq_conn) {
  				amqp_destroy_connection(rmq_conn);
@@ -180,18 +207,22 @@
  				JANUS_LOG(LOG_VERB, "RabbitMQEventHandler: Trying to reconnect\n");
 -				int result = janus_rabbitmqevh_connect();
 -				if(result < 0) {
--					g_usleep(5000000);
+-					JANUS_LOG(LOG_WARN, "RabbitMQEventHandler: Failed to reconnect. Retrying in %fs...\n", (gfloat)rmq_reconnect_backoff/1000000);
+-					g_usleep(rmq_reconnect_backoff);
+-					rmq_reconnect_backoff *= rmq_reconnect_backoff_multiplier;
+-					if(rmq_reconnect_backoff >= rmq_reconnect_backoff_max)
+-						rmq_reconnect_backoff = rmq_reconnect_backoff_max;
 -				} else {
+-					rmq_reconnect_backoff = rmq_reconnect_backoff_initial;
 -					g_usleep(waiting_usec);
 -				}
 +				result = janus_rabbitmqevh_connect();
 +				if(result < 0 && ++rmq_failed_attempts == RMQ_LOGGED_ATTEMPTS)
 +					JANUS_LOG(LOG_ERR, "RabbitMQEventHandler: Still can't connect to RabbitMQ server after %d attempts, retrying every %d seconds without logging\n", RMQ_LOGGED_ATTEMPTS, RMQ_RETRY_SECONDS);
- 			}
++			}
 +			janus_mutex_unlock(&mutex);
 +			if(!g_atomic_int_get(&stopping)) {
 +				g_usleep(result < 0 ? RMQ_RETRY_SECONDS * G_USEC_PER_SEC : waiting_usec);
-+			}
+ 			}
  		} else {
  			/* Wait half of heartbeat before test again*/
- 			g_usleep(waiting_usec);

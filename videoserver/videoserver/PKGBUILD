@@ -1,4 +1,4 @@
-_pkgver="1.4.0"
+_pkgver="1.4.5"
 pkgbase="carbonio-videoserver"
 pkgname=("${pkgbase}-ce" "${pkgbase}-confs-ce")
 pkgver="1.4.11"
@@ -109,6 +109,7 @@ source=(
   "https://github.com/meetecho/janus-gateway/archive/refs/tags/v${_pkgver}.tar.gz"
   "janus.eventhandler.rabbitmqevh.reconnect.patch"
   "janus.transport.http.max-queued-events.patch"
+  "janus.plugin.audiobridge.istalking-room-once.patch"
   "621-carbonio-videoserver.sh"
   "carbonio-videoserver"
   "carbonio-videoserver-template.hcl"
@@ -127,9 +128,10 @@ source=(
   "service-protocol.json"
 )
 sha256sums=(
-  'ba0d588ad2500e98cdc82e3dc2051c37ba52fa4ff374d92cfcd1145eb4315596'
-  '986c8ce2e8a0e58117579bba8a7350d7c49cb0bb3c6e3333501309bbac87780c'
-  'ecefcdfd7cbc0197a0213565aef860e025f9eb29653b7bbdb0dd7fbad9570a78'
+  'cd4ef8bc243b427bcb663c24235ca82dc46b05533ac86ca9d39421a339bc6e88'
+  '1078a14a43d4429a0996e94cf1a2eb6a5d7a0009eecada47224071f93a21646e'
+  '280c919ec918bb922823655bc2ecdb6a1a6f3fa3c53934a6703c6795bb8112a3'
+  '383d80b53da079382718390224104940143440b416d2ef073c671fc49f0324a4'
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
   'd85fbbc8d7f6e719ee9999b0a8012725ec54a417937ac2160e9a7ef29c7590bf'
@@ -232,6 +234,7 @@ prepare() {
   cd "${srcdir}/janus-gateway-${_pkgver}"
   patch -p1 <"${srcdir}/janus.eventhandler.rabbitmqevh.reconnect.patch"
   patch -p1 <"${srcdir}/janus.transport.http.max-queued-events.patch"
+  patch -p1 <"${srcdir}/janus.plugin.audiobridge.istalking-room-once.patch"
 }
 
 build() {

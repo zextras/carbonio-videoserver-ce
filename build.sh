@@ -89,8 +89,8 @@ if [ "$QEMU_WORKAROUNDS" = "1" ]; then
     echo "==> Pre-downloading sources prone to QEMU TLS issues (using curl)"
     mkdir -p /tmp/videoserver/videoserver/
     curl -L --retry 3 --retry-delay 2 \
-        -o /tmp/videoserver/videoserver/v1.4.0.tar.gz \
-        "https://github.com/meetecho/janus-gateway/archive/refs/tags/v1.4.0.tar.gz"
+        -o /tmp/videoserver/videoserver/v1.4.5.tar.gz \
+        "https://github.com/meetecho/janus-gateway/archive/refs/tags/v1.4.5.tar.gz"
 fi
 
 # Prepare yap build environment
