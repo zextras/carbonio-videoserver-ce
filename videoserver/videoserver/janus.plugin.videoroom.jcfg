@@ -69,4 +69,10 @@ general: {
 	# By default, integers are used as a unique ID for both rooms and participants.
 	# In case you want to use strings instead (e.g., a UUID), set string_ids to true.
 	string_ids = true
+
+	# Rooms created via API without "threads" get one helper thread per
+	# CPU, at most this many, which relay each publisher to its subscribers
+	# instead of the publisher's own thread (default=0, none). Needs a
+	# restart.
+	default_threads_max = 8
 }
