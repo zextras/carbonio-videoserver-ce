@@ -57,8 +57,10 @@ general: {
 	string_ids = true
 
 	# Muted participants whose Opus settings are the room defaults share a
-	# single encode of the room mix instead of encoding it once each. Rooms
-	# can override this with "encode_once" at create. Needs a restart.
+	# single encode of the room mix instead of encoding it once each; in
+	# rooms with audiolevel_event, so do unmuted ones after a second under
+	# the room's audio_level_average and -65 dBov. Rooms can override this
+	# with "encode_once" at create. Needs a restart.
 	encode_once = true
 
 	# Normally, all AudioBridge participants will join by negotiating a WebRTC
