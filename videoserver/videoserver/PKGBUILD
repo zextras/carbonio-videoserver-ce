@@ -116,6 +116,7 @@ source=(
   "janus.plugin.audiobridge.silent-share.patch"
   "janus.plugin.videoroom.default-threads.patch"
   "janus.plugin.videoroom.skip-unwatched.patch"
+  "janus.plugin.videoroom.substream-pli-when-ready.patch"
   "621-carbonio-videoserver.sh"
   "carbonio-videoserver"
   "carbonio-videoserver-template.hcl"
@@ -144,6 +145,7 @@ sha256sums=(
   '4a21684509dd343dcf0e623cdbca36d116e7974f3152b49a74ca69806a37a9a2'
   '8a700a9f490439993fd5248b5ce5f90195a4b643a3804c99e89b1c6d5c193c3e'
   '07d50900ba7156f932fec5fb05d9d2d49abba138ad543021d13dc1e0921b3d2f'
+  '749f57323618fc2ac5a9ada99c549f7bd668dabbd378e257d84db39451f2fa38'
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
   'd85fbbc8d7f6e719ee9999b0a8012725ec54a417937ac2160e9a7ef29c7590bf'
@@ -253,6 +255,7 @@ prepare() {
   patch -p1 <"${srcdir}/janus.plugin.audiobridge.silent-share.patch"
   patch -p1 <"${srcdir}/janus.plugin.videoroom.default-threads.patch"
   patch -p1 <"${srcdir}/janus.plugin.videoroom.skip-unwatched.patch"
+  patch -p1 <"${srcdir}/janus.plugin.videoroom.substream-pli-when-ready.patch"
 }
 
 build() {
