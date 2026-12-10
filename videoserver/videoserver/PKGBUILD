@@ -114,8 +114,6 @@ source=(
   "janus.plugin.audiobridge.limiter-sse42.patch"
   "janus.plugin.audiobridge.participant-wait.patch"
   "janus.plugin.audiobridge.silent-share.patch"
-  "janus.plugin.videoroom.default-threads.patch"
-  "janus.plugin.videoroom.skip-unwatched.patch"
   "janus.plugin.videoroom.substream-pli-when-ready.patch"
   "621-carbonio-videoserver.sh"
   "carbonio-videoserver"
@@ -143,9 +141,7 @@ sha256sums=(
   '54eb5e5adc85d67ed44883d437bcb008d69a896ec5afababdf21a70b09d7bb46'
   'c7262471779157ae11aa7e5bc855cdbddf89f83f8e098999e8d9cf8db74aaa26'
   '4a21684509dd343dcf0e623cdbca36d116e7974f3152b49a74ca69806a37a9a2'
-  '8a700a9f490439993fd5248b5ce5f90195a4b643a3804c99e89b1c6d5c193c3e'
-  '07d50900ba7156f932fec5fb05d9d2d49abba138ad543021d13dc1e0921b3d2f'
-  '749f57323618fc2ac5a9ada99c549f7bd668dabbd378e257d84db39451f2fa38'
+  '3b20d19c152c3464bf381e4ca16e492df4bdc44e2b1b134e2b0307377393ec2c'
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
   'd85fbbc8d7f6e719ee9999b0a8012725ec54a417937ac2160e9a7ef29c7590bf'
@@ -157,7 +153,7 @@ sha256sums=(
   'd272e7f8f349a6732819a88f80c660a331d4d01fd37a1194db1c09b4bd50be37'
   '2039c8903202d0384443582218faa66a021d279b22a5a72a40c0b5cf427715fe'
   'edc506230a26281c0c3599cecf62dfafc1af4ba9ff24d033838152d78a11664d'
-  '46a7e59822c26386892053cb5a9d238bd85e539a2482acd2d009149de08540ca'
+  '91ff9b22276484258f55e9b57bf4898e9c2121d720ff56587d014d9d5c965ede'
   '5ce508711a79db301f45bb40eea8114182fb185d71c9cb332de77c67e3428ddb'
   '172cd1cbe4e4cf029b567e73ccf1cfebe8fecda0d6b2cbe8195cc9a833e7f9c8'
   'cbe699652a2569ac1c5b9d9dd983d8d3788013c346a5c247425e460398771455'
@@ -253,8 +249,6 @@ prepare() {
   patch -p1 <"${srcdir}/janus.plugin.audiobridge.limiter-sse42.patch"
   patch -p1 <"${srcdir}/janus.plugin.audiobridge.participant-wait.patch"
   patch -p1 <"${srcdir}/janus.plugin.audiobridge.silent-share.patch"
-  patch -p1 <"${srcdir}/janus.plugin.videoroom.default-threads.patch"
-  patch -p1 <"${srcdir}/janus.plugin.videoroom.skip-unwatched.patch"
   patch -p1 <"${srcdir}/janus.plugin.videoroom.substream-pli-when-ready.patch"
 }
 
