@@ -4,86 +4,148 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Renders the Janus configuration from the packaged templates on every setup
+# Writes the LiveKit key file from Consul and fills rtc.node_ip in livekit.yaml when it is empty
 
 set -e
 
 CONSUL_TOKEN_PATH="/etc/carbonio/videoserver/service-discover/token"
-JANUS_CONF_DIR="${JANUS_CONF_DIR:-/etc/janus}"
-JANUS_CFG="${JANUS_CONF_DIR}/janus.jcfg"
-RABBITMQ_EVH_CFG="${JANUS_CONF_DIR}/janus.eventhandler.rabbitmqevh.jcfg"
+LIVEKIT_CONF_DIR="${LIVEKIT_CONF_DIR:-/etc/carbonio/videoserver}"
+LIVEKIT_CFG="${LIVEKIT_CONF_DIR}/livekit.yaml"
+LIVEKIT_KEYS="${LIVEKIT_CONF_DIR}/livekit-keys.yaml"
+JANUS_CFG="${JANUS_CFG:-/etc/janus/janus.jcfg}"
+KV_API_KEY="carbonio-videoserver/livekit/api-key"
+KV_API_SECRET="carbonio-videoserver/livekit/api-secret"
+
+LOCAL_IP=$(hostname -I | tr -s ' ' '\n' | head -n 1)
+
+TEMP_FILE=""
+trap 'if [[ -n "$TEMP_FILE" ]]; then rm -f "$TEMP_FILE"; fi' EXIT
 
 get_consul_kv() {
-  CONSUL_VALUE=$(consul kv get -token-file="$CONSUL_TOKEN_PATH" "$1" 2>/dev/null || true)
+  CONSUL_VALUE=$(consul kv get -token-file="$CONSUL_TOKEN_PATH" "$1" 2>/dev/null) || CONSUL_VALUE=""
 }
 
-escape_sed_replacement() {
-  printf '%s' "$1" | sed 's/[\\&|]/\\&/g'
+ensure_consul_kv() {
+  get_consul_kv "$1"
+  if [[ -z "$CONSUL_VALUE" ]]; then
+    printf '%s' "$2" | consul kv put -token-file="$CONSUL_TOKEN_PATH" -cas -modify-index=0 "$1" - >/dev/null 2>&1 || true
+    get_consul_kv "$1"
+  fi
 }
 
-escape_string() {
-  escape_sed_replacement "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
+write_atomically() {
+  local target=$1 mode=$2 owner=$3
+  shift 3
+  TEMP_FILE=$(mktemp "${target}.tmp.XXXXXX")
+  "$@" >"$TEMP_FILE"
+  chmod "$mode" "$TEMP_FILE"
+  chown "$owner" "$TEMP_FILE"
+  mv -f "$TEMP_FILE" "$target"
+  TEMP_FILE=""
 }
 
-render() {
-  local target=$1
-  shift
-  if [[ ! -r "${target}.sample" ]]; then
-    echo "Janus configuration template not found: ${target}.sample"
+key_file_usable() {
+  [[ -s "$LIVEKIT_KEYS" ]] && grep -Eq '^[A-Za-z0-9_-]+: "[^"]+"$' "$LIVEKIT_KEYS"
+}
+
+is_ipv4() {
+  local IFS=. octet
+  [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+  for octet in $1; do
+    ((10#$octet <= 255)) || return 1
+  done
+}
+
+read_node_ip() {
+  awk '
+    /^[^[:space:]#]/ { in_rtc = ($0 ~ /^rtc:[[:space:]]*(#.*)?$/) }
+    in_rtc && /^[[:space:]]+node_ip:/ {
+      value = $0
+      sub(/^[[:space:]]+node_ip:/, "", value)
+      sub(/[[:space:]]+#.*$/, "", value)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+      gsub(/^["\047]|["\047]$/, "", value)
+      print value
+      found = 1
+      exit
+    }
+    END { exit !found }
+  ' "$LIVEKIT_CFG"
+}
+
+with_node_ip() {
+  awk -v ip="$1" '
+    /^[^[:space:]#]/ { in_rtc = ($0 ~ /^rtc:[[:space:]]*(#.*)?$/) }
+    in_rtc && !done && /^[[:space:]]+node_ip:/ {
+      match($0, /^[[:space:]]+node_ip:/)
+      prefix = substr($0, 1, RLENGTH)
+      rest = substr($0, RLENGTH + 1)
+      comment = ""
+      if (match(rest, /[[:space:]]+#.*$/)) comment = substr(rest, RSTART)
+      print prefix " \"" ip "\"" comment
+      done = 1
+      next
+    }
+    { print }
+  ' "$LIVEKIT_CFG"
+}
+
+janus_node_ip() {
+  local line value
+  line=$(grep -m1 '^[[:space:]]*nat_1_1_mapping[[:space:]]*=' "$JANUS_CFG" 2>/dev/null) || return 1
+  value=${line#*=}
+  value=${value%%#*}
+  value=${value//[\"[:space:]]/}
+  value=${value%%,*}
+  is_ipv4 "$value" && printf '%s' "$value"
+}
+
+if [[ ! -r "$LIVEKIT_CFG" ]]; then
+  echo "LiveKit configuration not found: ${LIVEKIT_CFG}"
+  exit 1
+fi
+
+NEW_API_KEY="API$(openssl rand -hex 6)"
+NEW_API_SECRET=$(openssl rand -hex 32)
+ensure_consul_kv "$KV_API_KEY" "$NEW_API_KEY"
+API_KEY=$CONSUL_VALUE
+ensure_consul_kv "$KV_API_SECRET" "$NEW_API_SECRET"
+API_SECRET=$CONSUL_VALUE
+unset NEW_API_KEY NEW_API_SECRET
+
+if [[ -z "$API_KEY" || -z "$API_SECRET" ]]; then
+  if ! key_file_usable; then
+    echo "LiveKit API key pair not found in Consul and could not be created, or Consul is not reachable: ${LIVEKIT_KEYS} not written"
     exit 1
   fi
-  TEMP_CFG=$(mktemp "${target}.tmp.XXXXXX")
-  trap 'rm -f "$TEMP_CFG"' EXIT
-  sed "$@" "${target}.sample" >"$TEMP_CFG"
-  # janus runs as videoserver and these files hold credentials
-  chmod 640 "$TEMP_CFG"
-  chown root:videoserver "$TEMP_CFG"
-  mv -f "$TEMP_CFG" "$target"
-}
-
-PREVIOUS_JANUS_CFG="$JANUS_CFG"
-# rpm moves the config it no longer ships aside on upgrade
-[[ -e "$PREVIOUS_JANUS_CFG" ]] || PREVIOUS_JANUS_CFG="${JANUS_CFG}.rpmsave"
-
-previous_line() {
-  grep -m1 "^[[:space:]]*#*[[:space:]]*$1[[:space:]]*=" "$PREVIOUS_JANUS_CFG" 2>/dev/null
-}
-
-keep_previous_line() {
-  JANUS_EDITS+=(-e "s|^[[:space:]]*#*[[:space:]]*$1[[:space:]]*=.*|$(escape_sed_replacement "$2")|")
-}
-
-get_consul_kv "carbonio-videoserver/api-secret"
-API_SECRET=$CONSUL_VALUE
-if [[ -z "$API_SECRET" ]]; then
-  API_SECRET=$(openssl rand -base64 24)
-  consul kv put -token-file="${CONSUL_TOKEN_PATH}" "carbonio-videoserver/api-secret" "${API_SECRET}"
-fi
-JANUS_EDITS=(-e "s|\${API_SECRET}|$(escape_string "$API_SECRET")|")
-
-NAT_LINE=$(previous_line nat_1_1_mapping || true)
-if [[ -n "$NAT_LINE" && "$NAT_LINE" != *"\${PUBLIC_IP_ADDRESS}"* && "$NAT_LINE" != *'""'* ]]; then
-  keep_previous_line nat_1_1_mapping "$NAT_LINE"
+  echo "Consul could not be read or written, keeping the existing ${LIVEKIT_KEYS}"
+elif [[ ! "$API_KEY" =~ ^[A-Za-z0-9_-]+$ || ! "$API_SECRET" =~ ^[A-Za-z0-9_+/=.-]+$ ]]; then
+  echo "LiveKit API key pair in Consul (${KV_API_KEY}, ${KV_API_SECRET}) has unsupported characters: ${LIVEKIT_KEYS} left unchanged"
+  exit 1
 else
-  PUBLIC_IP=$(curl -sf --max-time 10 ifconfig.me || true)
-  JANUS_EDITS+=(-e "s|\${PUBLIC_IP_ADDRESS}|$(escape_string "$PUBLIC_IP")|")
+  # LiveKit refuses a key file readable by others
+  write_atomically "$LIVEKIT_KEYS" 640 root:videoserver printf '%s: "%s"\n' "$API_KEY" "$API_SECRET"
 fi
+unset API_SECRET
 
-if RTP_PORT_RANGE_LINE=$(previous_line rtp_port_range); then
-  keep_previous_line rtp_port_range "$RTP_PORT_RANGE_LINE"
-fi
-
-render "$JANUS_CFG" "${JANUS_EDITS[@]}"
-
-get_consul_kv "carbonio-message-broker/default/username"
-RABBITMQ_USERNAME=$CONSUL_VALUE
-get_consul_kv "carbonio-message-broker/default/password"
-RABBITMQ_PASSWORD=$CONSUL_VALUE
-
-if [[ -n "$RABBITMQ_USERNAME" && -n "$RABBITMQ_PASSWORD" ]]; then
-  render "$RABBITMQ_EVH_CFG" \
-    -e "s|<RABBITMQ_USERNAME>|$(escape_string "$RABBITMQ_USERNAME")|" \
-    -e "s|<RABBITMQ_PASSWORD>|$(escape_string "$RABBITMQ_PASSWORD")|"
+if ! NODE_IP=$(read_node_ip); then
+  echo "rtc.node_ip not found in ${LIVEKIT_CFG}: LiveKit picks a local address and asks public STUN servers for the public one"
+elif [[ -n "$NODE_IP" ]]; then
+  echo "LiveKit rtc.node_ip: ${NODE_IP} (already set, left unchanged)"
 else
-  echo "Message broker credentials not found in Consul, ${RABBITMQ_EVH_CFG} left unchanged"
+  if NODE_IP=$(janus_node_ip); then
+    NODE_IP_SOURCE="nat_1_1_mapping of ${JANUS_CFG}"
+  elif NODE_IP=$(curl -4 -sf --max-time 10 ifconfig.me) && is_ipv4 "$NODE_IP"; then
+    NODE_IP_SOURCE="public address detected with ifconfig.me"
+  elif is_ipv4 "$LOCAL_IP"; then
+    NODE_IP=$LOCAL_IP
+    NODE_IP_SOURCE="public address not detected, first local address"
+  else
+    echo "No address found for rtc.node_ip: set it in ${LIVEKIT_CFG}"
+    exit 1
+  fi
+  write_atomically "$LIVEKIT_CFG" 644 root:root with_node_ip "$NODE_IP"
+  echo "LiveKit rtc.node_ip: ${NODE_IP} (${NODE_IP_SOURCE})"
 fi
+echo "Clients send media to this address on UDP 20000-40000. If it is wrong (NAT with another public address, LAN-only server),"
+echo "set rtc.node_ip in ${LIVEKIT_CFG} and run: systemctl restart carbonio-videoserver.service"
