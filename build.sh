@@ -89,13 +89,16 @@ if [ "$QEMU_WORKAROUNDS" = "1" ]; then
     echo "==> Pre-downloading sources prone to QEMU TLS issues (using curl)"
     mkdir -p /tmp/videoserver/videoserver/
     curl -L --retry 3 --retry-delay 2 \
-        -o /tmp/videoserver/videoserver/v1.4.0.tar.gz \
-        "https://github.com/meetecho/janus-gateway/archive/refs/tags/v1.4.0.tar.gz"
+        -o /tmp/videoserver/videoserver/v1.14.0.tar.gz \
+        "https://github.com/livekit/livekit/archive/refs/tags/v1.14.0.tar.gz"
+    curl -L --retry 3 --retry-delay 2 \
+        -o /tmp/videoserver/videoserver/go1.27.5.linux-amd64.tar.gz \
+        "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz"
 fi
 
 # Prepare yap build environment
-echo "==> Running yap prepare $DISTRO -g"
-yap prepare "$DISTRO" -g
+echo "==> Running yap prepare $DISTRO"
+yap prepare "$DISTRO"
 
 # Build all packages
 echo "==> Running yap build $DISTRO $BUILD_DIR"

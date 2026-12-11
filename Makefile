@@ -6,7 +6,7 @@
 
 # Configuration
 YAP_IMAGE_PREFIX  ?= docker.io/m0rf30/yap
-YAP_VERSION       ?= 1.54
+YAP_VERSION       ?= 2.9.1
 
 # Prefer podman if installed AND its machine/daemon is reachable; fall back to docker.
 CONTAINER_RUNTIME ?= $(shell if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then echo docker; elif command -v podman >/dev/null 2>&1; then echo podman; else echo docker; fi)
@@ -37,7 +37,7 @@ THIRDS_ARG   = none
 endif
 
 # Auto-detect host OS: macOS (Apple Silicon/Rosetta) needs QEMU workarounds
-# in build.sh (janus tarball pre-downloaded via curl — yap's Go HTTP client
+# in build.sh (source tarballs pre-downloaded via curl — yap's Go HTTP client
 # hits TLS "bad record MAC" under emulation). Native Linux/CI skips them.
 HOST_OS := $(shell uname)
 ifeq ($(HOST_OS),Darwin)
@@ -49,6 +49,7 @@ endif
 # Container mount options
 CONTAINER_OPTS = --rm \
 	--platform linux/amd64 \
+	--user 0:0 \
 	-v $(CURDIR):/project \
 	-v $(CURDIR)/$(OUTPUT_DIR)/$(TARGET):/artifacts \
 	-v $(CCACHE_DIR):/root/.ccache \

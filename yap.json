@@ -3,7 +3,7 @@
   "description": "Carbonio Videoserver CE",
   "buildDir": "/tmp/",
   "output": "artifacts",
-  "skipDeps": ["carbonio-videoserver-confs-ce", "pending-setups", "service-discover"],
+  "skipDeps": ["carbonio-videoserver-confs-ce", "pending-setups", "service-discover", "service-discover-base", "service-discover-template"],
   "projects": [
     {
       "name": "videoserver/videoserver"
