@@ -55,14 +55,14 @@ sha256sums=(
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
   '4b7db7cba0abdd1c8dcb6d5e1d4fc77baaf3d4b76f4c3763a71e77aae09222db'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
-  'dab0f83a11df5367fc04befebcb395e467a7d38189d2a84eca0fd0c172bd6a67'
+  '671a6d09484cdc293f898ce866f6e72f13833e6bc5e0b5b22116513e5c1f900c'
   'e9356df33318d350c0eec141b4bb2dc728efa44f031afb9349c5aaa806574379'
   'd6b6a4d72555d1931365dcfdad26c01453831dc9b1b1e9a17f4b71cdfd15cd48'
   '50f7fb9bda1b6b1900ace1819ea157be15bf82c622550b3e880684a685a1eb18'
-  'e2e274d1d9b5798129afe51a0876ade04edbcb9d806216512c1749a63838067b'
+  'd59fc2eec9ad3b16de6bda9b8ef53e4e95fc73ce64512ea038f3b1a039351c89'
   'bdb466f87742a061b7d76c3e81f1efb1a6ff33102d023bcc47fca3b3f225abd1'
   'ba28c86ae15ee88c3d14ac412e7154d7c768db4dac30f6c2c29b613661053d8f'
-  '24ab38caa6d641f5e832408e216610152cc6f408cb6adb4b4c6e217b88f6888f'
+  'aba8bb0dc4e5df3c360c93e8b023fa60b1ffa8e97fde85b84358ee1448904d7b'
   'c1ed0a9a6f1c5780043447d3ddfde60a4a1c879f77865426e68d6f241866a5fa'
   '53883f4fdfc51da84691ec7ac74378dc8337fb8514ef1de66dc1a24e9b290ba1'
 )
@@ -221,6 +221,7 @@ postrm__apt() {
 
     rm -f /etc/carbonio/videoserver/service-discover/token
     rm -f /etc/carbonio/videoserver/livekit-keys.yaml
+    rm -f /etc/carbonio/videoserver/livekit.env
     rm -f /etc/zextras/service-discover/carbonio-videoserver.env
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload >/dev/null 2>&1 || :
@@ -237,10 +238,33 @@ postrm__yum() {
   fi
 }
 
+# Earlier POC builds wrote rtc.node_ip into the conffile: move it to livekit.env and restore the shipped file so dpkg upgrades it silently
+_migrate_node_ip() {
+  conf_yaml="$1/livekit.yaml"
+  conf_env="$1/livekit.env"
+  [ -f "$conf_yaml" ] || return 0
+  node_ip=$(sed -n "s/^  node_ip: *[\"']\{0,1\}\([0-9]\{1,3\}\(\.[0-9]\{1,3\}\)\{3\}\)[\"']\{0,1\} *\(#.*\)\{0,1\}\$/\1/p" "$conf_yaml" | head -n 1)
+  [ -n "$node_ip" ] || return 0
+  if [ ! -e "$conf_env" ]; then
+    printf '%s\n' "# Address the clients send audio and video to (UDP 20000-40000). After a change: systemctl restart carbonio-videoserver.service" "NODE_IP=$node_ip" >"$conf_env.dpkg-tmp"
+    chmod 644 "$conf_env.dpkg-tmp"
+    mv -f "$conf_env.dpkg-tmp" "$conf_env"
+  fi
+  shipped_md5=$(dpkg-query -s "$2" 2>/dev/null | awk -v f="$conf_yaml" '$1 == f { print $2; exit }')
+  sed 's/^  node_ip:.*$/  node_ip: ""/' "$conf_yaml" >"$conf_yaml.dpkg-tmp"
+  if [ -n "$shipped_md5" ] && [ "$(md5sum <"$conf_yaml.dpkg-tmp" | cut -d ' ' -f 1)" = "$shipped_md5" ]; then
+    chmod 644 "$conf_yaml.dpkg-tmp"
+    mv -f "$conf_yaml.dpkg-tmp" "$conf_yaml"
+  else
+    rm -f "$conf_yaml.dpkg-tmp"
+  fi
+}
+
 preinst__apt() {
   if [ -d /run/systemd/system ]; then
     systemd stop videoserver.service >/dev/null || true
   fi
+  _migrate_node_ip /etc/carbonio/videoserver carbonio-videoserver-confs-ce
 }
 
 preinst__yum() {

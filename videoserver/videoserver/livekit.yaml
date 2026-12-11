@@ -12,8 +12,7 @@ bind_addresses:
 key_file: /etc/carbonio/videoserver/livekit-keys.yaml
 
 rtc:
-  # Address the clients send media to. Setup fills it only when empty.
-  node_ip: ""
+  # The address clients send media to is NODE_IP in /etc/carbonio/videoserver/livekit.env: a node_ip here would override it
   advertise_internal_ip: true
   use_external_ip: false
   port_range_start: 20000

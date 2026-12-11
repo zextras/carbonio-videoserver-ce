@@ -8,6 +8,7 @@ set -e
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CONFIGS="$REPO_ROOT/videoserver/videoserver/carbonio-videoserver-configs"
+PKGBUILD="$REPO_ROOT/videoserver/videoserver/PKGBUILD"
 SHIPPED_CFG="$REPO_ROOT/videoserver/videoserver/livekit.yaml"
 TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$TEST_DIR"' EXIT
@@ -17,6 +18,7 @@ export LIVEKIT_CONF_DIR="$TEST_DIR/etc"
 export JANUS_CFG="$TEST_DIR/janus.jcfg"
 LIVEKIT_CFG="$LIVEKIT_CONF_DIR/livekit.yaml"
 LIVEKIT_KEYS="$LIVEKIT_CONF_DIR/livekit-keys.yaml"
+LIVEKIT_ENV="$LIVEKIT_CONF_DIR/livekit.env"
 KV_API_KEY="carbonio-videoserver/livekit/api-key"
 KV_API_SECRET="carbonio-videoserver/livekit/api-secret"
 cp "$SHIPPED_CFG" "$LIVEKIT_CFG"
@@ -67,6 +69,11 @@ cat >"$TEST_DIR/bin/curl" <<'EOF'
 [ -n "$STUB_PUBLIC_IP" ] && printf '%s' "$STUB_PUBLIC_IP"
 EOF
 printf '#!/bin/sh\necho "10.0.0.5 172.17.0.1 "\n' >"$TEST_DIR/bin/hostname"
+cat >"$TEST_DIR/bin/dpkg-query" <<'EOF'
+#!/bin/sh
+[ "$1" = -s ] && [ "$2" = "$STUB_CONFS_PKG" ] && [ -n "$STUB_CONFFILE_MD5" ] || exit 1
+printf 'Package: %s\nStatus: install ok installed\nConffiles:\n %s %s\n' "$2" "$STUB_CONFFILE" "$STUB_CONFFILE_MD5"
+EOF
 chmod +x "$TEST_DIR/bin/"*
 
 export PATH="$TEST_DIR/bin:$PATH"
@@ -113,20 +120,21 @@ edit() {
   sed -e "$2" "$1" >"$1.edit" && mv "$1.edit" "$1"
 }
 
-set_node_ip_line() {
-  edit "$LIVEKIT_CFG" "s|^  \(# \)\{0,1\}node_ip:.*|$1|"
+yaml_with_node_ip() {
+  awk -v line="$1" '{ print } $0 == "rtc:" { print line }' "$SHIPPED_CFG" >"$LIVEKIT_CFG"
 }
 
-assert_only_node_ip_changed() {
-  diff <(grep -v '^  node_ip:' "$SHIPPED_CFG") <(grep -v '^  node_ip:' "$LIVEKIT_CFG") >/dev/null ||
-    fail "livekit.yaml changed outside rtc.node_ip"
+assert_yaml_is_shipped() {
+  cmp -s "$LIVEKIT_CFG" "$SHIPPED_CFG" || fail "livekit.yaml differs from the shipped file"
 }
 
 # The shipped configuration keeps the API on loopback, media on the Janus port range and no STUN, TURN or ICE/TCP.
 assert_line "$SHIPPED_CFG" 'port: 7880'
 assert_in_section "$SHIPPED_CFG" bind_addresses '  - "127.0.0.1"'
 assert_line "$SHIPPED_CFG" 'key_file: /etc/carbonio/videoserver/livekit-keys.yaml'
-assert_in_section "$SHIPPED_CFG" rtc '  node_ip: ""'
+if grep -Eq '^[[:space:]]+node_ip:' "$SHIPPED_CFG"; then
+  fail "livekit.yaml sets node_ip, which would override NODE_IP from livekit.env"
+fi
 assert_in_section "$SHIPPED_CFG" rtc '  use_external_ip: false'
 assert_in_section "$SHIPPED_CFG" rtc '  port_range_start: 20000'
 assert_in_section "$SHIPPED_CFG" rtc '  port_range_end: 40000'
@@ -139,7 +147,8 @@ if grep -Eq '^(prometheus|prometheus_port|development|debug_handler|redis|webhoo
   fail "livekit.yaml enables Prometheus, development mode, Redis, webhooks, STUN/TURN servers or a UDP mux"
 fi
 
-# First run: a key pair is created in Consul without a race and written to the key file; node_ip gets the public IP.
+# First run: a key pair is created in Consul without a race and written to the key file; livekit.env gets the public IP.
+YAML_INODE=$(file_inode "$LIVEKIT_CFG")
 OUT=$("$CONFIGS" 2>&1)
 API_KEY=$(kv "$KV_API_KEY")
 API_SECRET=$(kv "$KV_API_SECRET")
@@ -155,11 +164,13 @@ grep -q "^root:videoserver .*/livekit-keys.yaml.tmp" "$STUB_CHOWNS" || fail "key
 if grep -Fq -- "$API_SECRET" "$STUB_CONSUL_PUTS" || grep -Fq -- "$API_SECRET" <<<"$OUT"; then
   fail "api secret leaked on a command line or in the output"
 fi
-assert_line "$LIVEKIT_CFG" '  node_ip: "203.0.113.7"'
-assert_contains <(printf '%s' "$OUT") 'LiveKit rtc.node_ip: 203.0.113.7 (public address detected with ifconfig.me)'
-assert_only_node_ip_changed
-[[ "$(file_mode "$LIVEKIT_CFG")" == 644 ]] || fail "livekit.yaml has mode $(file_mode "$LIVEKIT_CFG")"
-grep -q "^root:root .*/livekit.yaml.tmp" "$STUB_CHOWNS" || fail "livekit.yaml not given to root:root"
+assert_line "$LIVEKIT_ENV" 'NODE_IP=203.0.113.7'
+[[ "$(grep -vc '^#' "$LIVEKIT_ENV")" -eq 1 ]] || fail "livekit.env has more than the NODE_IP line"
+assert_contains <(printf '%s' "$OUT") "LiveKit node IP: 203.0.113.7 (public address detected with ifconfig.me), written to $LIVEKIT_ENV"
+[[ "$(file_mode "$LIVEKIT_ENV")" == 644 ]] || fail "livekit.env has mode $(file_mode "$LIVEKIT_ENV")"
+grep -q "^root:root .*/livekit.env.tmp" "$STUB_CHOWNS" || fail "livekit.env not given to root:root"
+assert_yaml_is_shipped
+[[ "$(file_inode "$LIVEKIT_CFG")" == "$YAML_INODE" ]] || fail "livekit.yaml was replaced"
 
 # Second run: the stored pair is reused, Consul is not written again and the key file keeps its content.
 KEYS_BEFORE=$(cat "$LIVEKIT_KEYS")
@@ -184,54 +195,71 @@ done
 API_KEY=$(kv "$KV_API_KEY")
 API_SECRET=$(kv "$KV_API_SECRET")
 
-# A node IP set by the admin is never changed, comment included, and the file is not rewritten.
-set_node_ip_line '  node_ip: "198.51.100.1" # office NAT'
-cp "$LIVEKIT_CFG" "$TEST_DIR/admin.yaml"
-INODE=$(file_inode "$LIVEKIT_CFG")
+# livekit.env is never overwritten: an admin value survives every later run, whatever the detection finds.
+printf '%s\n' '# office NAT' 'NODE_IP=198.51.100.1' >"$LIVEKIT_ENV"
+cp "$LIVEKIT_ENV" "$TEST_DIR/admin.env"
+INODE=$(file_inode "$LIVEKIT_ENV")
 OUT=$(STUB_PUBLIC_IP='192.0.2.99' "$CONFIGS" 2>&1)
-cmp -s "$LIVEKIT_CFG" "$TEST_DIR/admin.yaml" || fail "admin node_ip changed"
-[[ "$(file_inode "$LIVEKIT_CFG")" == "$INODE" ]] || fail "livekit.yaml rewritten although node_ip was set"
-assert_contains <(printf '%s' "$OUT") 'LiveKit rtc.node_ip: 198.51.100.1 (already set, left unchanged)'
+cmp -s "$LIVEKIT_ENV" "$TEST_DIR/admin.env" || fail "admin livekit.env changed"
+[[ "$(file_inode "$LIVEKIT_ENV")" == "$INODE" ]] || fail "admin livekit.env rewritten"
+assert_contains <(printf '%s' "$OUT") "LiveKit node IP: 198.51.100.1 (from $LIVEKIT_ENV, left unchanged)"
+printf 'NODE_IP="198.51.100.2"\n' >"$LIVEKIT_ENV"
+OUT=$("$CONFIGS" 2>&1)
+assert_contains <(printf '%s' "$OUT") "LiveKit node IP: 198.51.100.2 (from $LIVEKIT_ENV, left unchanged)"
+for BAD in 'NODE_IP=' 'NODE_IP=198.51.100.300' '# NODE_IP=198.51.100.1'; do
+  printf '%s\n' "$BAD" >"$LIVEKIT_ENV"
+  cp "$LIVEKIT_ENV" "$TEST_DIR/bad.env"
+  OUT=$("$CONFIGS" 2>&1)
+  cmp -s "$LIVEKIT_ENV" "$TEST_DIR/bad.env" || fail "livekit.env with '$BAD' was overwritten"
+  assert_contains <(printf '%s' "$OUT") 'is not an IPv4 address'
+done
+assert_yaml_is_shipped
 
-# Every empty form is filled, and a comment on the line survives.
-for EMPTY in '  node_ip:' "  node_ip: ''" '  node_ip: ""   # filled by setup'; do
-  set_node_ip_line "$EMPTY"
+# Without livekit.env, a livekit.yaml that still sets rtc.node_ip (an edited conffile kept at an upgrade) is the first
+# source, and livekit.yaml itself is left as it is.
+rm "$LIVEKIT_ENV"
+yaml_with_node_ip '  node_ip: "198.51.100.4" # set by an earlier setup'
+cp "$LIVEKIT_CFG" "$TEST_DIR/old.yaml"
+OUT=$(STUB_PUBLIC_IP='192.0.2.99' "$CONFIGS" 2>&1)
+assert_line "$LIVEKIT_ENV" 'NODE_IP=198.51.100.4'
+assert_contains <(printf '%s' "$OUT") "LiveKit node IP: 198.51.100.4 (rtc.node_ip of $LIVEKIT_CFG)"
+cmp -s "$LIVEKIT_CFG" "$TEST_DIR/old.yaml" || fail "configs modified livekit.yaml"
+for EMPTY in '  node_ip: ""' "  node_ip: ''" '  node_ip:' '  # node_ip: "198.51.100.4"'; do
+  rm "$LIVEKIT_ENV"
+  yaml_with_node_ip "$EMPTY"
   "$CONFIGS" >/dev/null
-  case "$EMPTY" in
-    *'#'*) assert_line "$LIVEKIT_CFG" '  node_ip: "203.0.113.7"   # filled by setup' ;;
-    *) assert_line "$LIVEKIT_CFG" '  node_ip: "203.0.113.7"' ;;
-  esac
+  assert_line "$LIVEKIT_ENV" 'NODE_IP=203.0.113.7'
 done
 
-# A node_ip the admin commented out is not brought back.
-set_node_ip_line '  # node_ip: ""'
-cp "$LIVEKIT_CFG" "$TEST_DIR/commented.yaml"
+# A node_ip left in livekit.yaml that differs from livekit.env is reported: LiveKit gives it precedence.
+yaml_with_node_ip '  node_ip: "198.51.100.5"'
 OUT=$("$CONFIGS" 2>&1)
-cmp -s "$LIVEKIT_CFG" "$TEST_DIR/commented.yaml" || fail "commented node_ip was edited"
-assert_contains <(printf '%s' "$OUT") 'rtc.node_ip not found'
+assert_contains <(printf '%s' "$OUT") "rtc.node_ip 198.51.100.5 in $LIVEKIT_CFG overrides $LIVEKIT_ENV"
+assert_line "$LIVEKIT_ENV" 'NODE_IP=203.0.113.7'
+cp "$SHIPPED_CFG" "$LIVEKIT_CFG"
 
 # Upgrade from Janus: the nat_1_1_mapping the admin set becomes the node IP; placeholders do not.
 printf 'nat: {\n\tnat_1_1_mapping = "198.51.100.9,10.0.0.1"\n\tkeep_private_host = true\n}\n' >"$JANUS_CFG"
-set_node_ip_line '  node_ip: ""'
+rm "$LIVEKIT_ENV"
 "$CONFIGS" >/dev/null
-assert_line "$LIVEKIT_CFG" '  node_ip: "198.51.100.9"'
+assert_line "$LIVEKIT_ENV" 'NODE_IP=198.51.100.9'
 for JANUS_LINE in "\tnat_1_1_mapping = \"\${PUBLIC_IP_ADDRESS}\"" '\tnat_1_1_mapping = ""' '\t#nat_1_1_mapping = "198.51.100.9"'; do
   # shellcheck disable=SC2059
   printf "nat: {\n${JANUS_LINE}\n}\n" >"$JANUS_CFG"
-  set_node_ip_line '  node_ip: ""'
+  rm "$LIVEKIT_ENV"
   "$CONFIGS" >/dev/null
-  assert_line "$LIVEKIT_CFG" '  node_ip: "203.0.113.7"'
+  assert_line "$LIVEKIT_ENV" 'NODE_IP=203.0.113.7'
 done
 rm "$JANUS_CFG"
 
 # Without a usable public IP the first local address is used, so LiveKit never asks a public STUN server.
 for PUBLIC in '' '<html>error</html>' '203.0.113.300'; do
-  set_node_ip_line '  node_ip: ""'
+  rm "$LIVEKIT_ENV"
   OUT=$(STUB_PUBLIC_IP=$PUBLIC "$CONFIGS" 2>&1)
-  assert_line "$LIVEKIT_CFG" '  node_ip: "10.0.0.5"'
+  assert_line "$LIVEKIT_ENV" 'NODE_IP=10.0.0.5'
   assert_contains <(printf '%s' "$OUT") '(public address not detected, first local address)'
 done
-assert_only_node_ip_changed
+assert_yaml_is_shipped
 
 # Rendering is atomic: the file is replaced, never edited in place, and a failed render keeps the old one.
 INODE=$(file_inode "$LIVEKIT_KEYS")
@@ -242,21 +270,20 @@ if STUB_CHOWN_FAIL_OWNER=root:videoserver "$CONFIGS" >/dev/null 2>&1; then
   fail "configs succeeded although the key file could not be installed"
 fi
 [[ "$(cat "$LIVEKIT_KEYS")" == "$KEYS_BEFORE" ]] || fail "failed render touched the key file"
-set_node_ip_line '  node_ip: ""'
-cp "$LIVEKIT_CFG" "$TEST_DIR/before.yaml"
+rm "$LIVEKIT_ENV"
 if STUB_CHOWN_FAIL_OWNER=root:root "$CONFIGS" >/dev/null 2>&1; then
-  fail "configs succeeded although livekit.yaml could not be installed"
+  fail "configs succeeded although livekit.env could not be installed"
 fi
-cmp -s "$LIVEKIT_CFG" "$TEST_DIR/before.yaml" || fail "failed render touched livekit.yaml"
+[[ ! -e "$LIVEKIT_ENV" ]] || fail "failed render left a livekit.env"
 if compgen -G "$LIVEKIT_CONF_DIR/*.tmp.*" >/dev/null; then
   fail "temporary files left in $LIVEKIT_CONF_DIR"
 fi
 
-# Consul unreachable: the key file in place is kept and node_ip is still filled.
+# Consul unreachable: the key file in place is kept and livekit.env is still written.
 OUT=$(STUB_CONSUL_DOWN=1 "$CONFIGS" 2>&1)
 [[ "$(cat "$LIVEKIT_KEYS")" == "$KEYS_BEFORE" ]] || fail "key file changed while Consul was down"
 assert_contains <(printf '%s' "$OUT") "keeping the existing $LIVEKIT_KEYS"
-assert_line "$LIVEKIT_CFG" '  node_ip: "203.0.113.7"'
+assert_line "$LIVEKIT_ENV" 'NODE_IP=203.0.113.7'
 
 # Consul unreachable and no usable key file: fail and write nothing.
 : >"$LIVEKIT_KEYS"
@@ -296,6 +323,91 @@ mv "$TEST_DIR/cfg.away" "$LIVEKIT_CFG"
 
 if compgen -G "$LIVEKIT_CONF_DIR/*.tmp.*" >/dev/null; then
   fail "temporary files left in $LIVEKIT_CONF_DIR"
+fi
+
+# Upgrade from a POC build whose setup wrote node_ip into the livekit.yaml conffile: the preinst moves the value to
+# livekit.env and, when node_ip was the only change, restores the file dpkg recorded, so that an upgrade without a
+# terminal replaces the conffile without asking.
+MIGRATE_DIR="$TEST_DIR/migrate"
+sed -n '/^_migrate_node_ip() {$/,/^}$/p' "$PKGBUILD" >"$TEST_DIR/migrate.sh"
+grep -q '^_migrate_node_ip() {$' "$TEST_DIR/migrate.sh" || fail "_migrate_node_ip not found in $PKGBUILD"
+grep -Eq "^  _migrate_node_ip /etc/carbonio/videoserver carbonio-videoserver-confs-ce\$" "$PKGBUILD" || fail "preinst does not migrate carbonio-videoserver-confs-ce"
+OLD_SHIPPED="$TEST_DIR/old-shipped.yaml"
+awk '{ print } $0 == "rtc:" { print "  node_ip: \"\"" }' "$SHIPPED_CFG" >"$OLD_SHIPPED"
+export STUB_CONFS_PKG=carbonio-videoserver-confs-ce STUB_CONFFILE="$MIGRATE_DIR/livekit.yaml"
+STUB_CONFFILE_MD5=$(md5sum <"$OLD_SHIPPED" | cut -d ' ' -f 1)
+export STUB_CONFFILE_MD5
+
+migrate() {
+  sh -c '. "$1"; _migrate_node_ip "$2" "$3"' sh "$TEST_DIR/migrate.sh" "$MIGRATE_DIR" carbonio-videoserver-confs-ce
+}
+
+conffile_prompts() {
+  [[ "$(md5sum <"$MIGRATE_DIR/livekit.yaml" | cut -d ' ' -f 1)" != "$STUB_CONFFILE_MD5" ]]
+}
+
+reset_migrate() {
+  rm -rf "$MIGRATE_DIR"
+  mkdir "$MIGRATE_DIR"
+  sed "s|^  node_ip: \"\"\$|$1|" "$OLD_SHIPPED" >"$MIGRATE_DIR/livekit.yaml"
+}
+
+for EDITED in '  node_ip: "192.168.1.10"' '  node_ip: 192.168.1.10' "  node_ip: '192.168.1.10'" '  node_ip: "192.168.1.10" # NAT'; do
+  reset_migrate "$EDITED"
+  migrate || fail "migration failed for $EDITED"
+  assert_line "$MIGRATE_DIR/livekit.env" 'NODE_IP=192.168.1.10'
+  [[ "$(file_mode "$MIGRATE_DIR/livekit.env")" == 644 ]] || fail "migrated livekit.env has mode $(file_mode "$MIGRATE_DIR/livekit.env")"
+  cmp -s "$MIGRATE_DIR/livekit.yaml" "$OLD_SHIPPED" || fail "livekit.yaml not restored for $EDITED"
+  ! conffile_prompts || fail "an upgrade would prompt for $EDITED"
+done
+LIVEKIT_ENV_MIGRATED=$(cat "$MIGRATE_DIR/livekit.env")
+LIVEKIT_ENV="$MIGRATE_DIR/livekit.env" LIVEKIT_CONF_DIR="$MIGRATE_DIR" "$CONFIGS" >/dev/null
+[[ "$(cat "$MIGRATE_DIR/livekit.env")" == "$LIVEKIT_ENV_MIGRATED" ]] || fail "setup rewrote the migrated livekit.env"
+migrate || fail "second migration failed"
+[[ "$(cat "$MIGRATE_DIR/livekit.env")" == "$LIVEKIT_ENV_MIGRATED" ]] || fail "second migration changed livekit.env"
+cmp -s "$MIGRATE_DIR/livekit.yaml" "$OLD_SHIPPED" || fail "second migration changed livekit.yaml"
+
+# An existing livekit.env is never overwritten by the migration.
+reset_migrate '  node_ip: "192.168.1.10"'
+printf 'NODE_IP=198.51.100.1\n' >"$MIGRATE_DIR/livekit.env"
+migrate || fail "migration failed with an existing livekit.env"
+assert_line "$MIGRATE_DIR/livekit.env" 'NODE_IP=198.51.100.1'
+[[ "$(wc -l <"$MIGRATE_DIR/livekit.env")" -eq 1 ]] || fail "migration rewrote an existing livekit.env"
+! conffile_prompts || fail "an upgrade would prompt with an existing livekit.env"
+
+# An administrator change besides node_ip keeps the normal conffile treatment: the file is left as it is.
+reset_migrate '  node_ip: "192.168.1.10"'
+sed -i.bak 's/^  level: info$/  level: debug/' "$MIGRATE_DIR/livekit.yaml"
+grep -q '^  level: debug$' "$MIGRATE_DIR/livekit.yaml" || fail "test setup: logging level not edited"
+cp "$MIGRATE_DIR/livekit.yaml" "$TEST_DIR/admin.yaml"
+migrate || fail "migration failed on an administrator-edited livekit.yaml"
+cmp -s "$MIGRATE_DIR/livekit.yaml" "$TEST_DIR/admin.yaml" || fail "migration changed an administrator-edited livekit.yaml"
+assert_line "$MIGRATE_DIR/livekit.env" 'NODE_IP=192.168.1.10'
+conffile_prompts || fail "an administrator edit would be overwritten without asking"
+
+# Nothing to migrate: shipped files of any release, no file at all, no dpkg record.
+for EDITED in '  node_ip: ""' '  node_ip:' '  # node_ip: "192.168.1.10"' '  node_ip: "not-an-ip"'; do
+  reset_migrate "$EDITED"
+  cp "$MIGRATE_DIR/livekit.yaml" "$TEST_DIR/before.yaml"
+  migrate || fail "migration failed for $EDITED"
+  [[ ! -e "$MIGRATE_DIR/livekit.env" ]] || fail "livekit.env created from $EDITED"
+  cmp -s "$MIGRATE_DIR/livekit.yaml" "$TEST_DIR/before.yaml" || fail "livekit.yaml changed for $EDITED"
+done
+rm -rf "$MIGRATE_DIR"
+mkdir "$MIGRATE_DIR"
+cp "$SHIPPED_CFG" "$MIGRATE_DIR/livekit.yaml"
+migrate || fail "migration failed on the current shipped file"
+cmp -s "$MIGRATE_DIR/livekit.yaml" "$SHIPPED_CFG" || fail "migration changed the current shipped file"
+rm "$MIGRATE_DIR/livekit.yaml"
+migrate || fail "migration failed without livekit.yaml"
+[[ -z "$(ls -A "$MIGRATE_DIR")" ]] || fail "migration created files without livekit.yaml"
+reset_migrate '  node_ip: "192.168.1.10"'
+cp "$MIGRATE_DIR/livekit.yaml" "$TEST_DIR/before.yaml"
+STUB_CONFFILE_MD5='' migrate || fail "migration failed without a dpkg record"
+cmp -s "$MIGRATE_DIR/livekit.yaml" "$TEST_DIR/before.yaml" || fail "livekit.yaml changed without a dpkg record"
+assert_line "$MIGRATE_DIR/livekit.env" 'NODE_IP=192.168.1.10'
+if compgen -G "$MIGRATE_DIR/*.dpkg-tmp" >/dev/null; then
+  fail "temporary files left in $MIGRATE_DIR"
 fi
 
 echo "carbonio-videoserver-configs: all tests passed"

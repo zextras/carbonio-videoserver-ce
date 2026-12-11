@@ -14,8 +14,12 @@ Carries the audio and video of Carbonio meetings. Community edition.
 
 ## Configuration
 
-The package installs LiveKit as `carbonio-videoserver.service`, running as user `videoserver`. Its configuration is
-`/etc/carbonio/videoserver/livekit.yaml`: your edits survive package upgrades.
+The package installs LiveKit as `carbonio-videoserver.service`, running as user `videoserver`. Two files configure it:
+
+- `/etc/carbonio/videoserver/livekit.env`: the node IP (`NODE_IP`), the only setting that depends on the host. The
+  setup creates it and never changes it afterwards; the package never touches it.
+- `/etc/carbonio/videoserver/livekit.yaml`: everything else. Neither the setup nor the package scripts modify it, so
+  an upgrade replaces it silently unless you edited it.
 
 ### What the setup does
 
@@ -25,20 +29,20 @@ The package installs LiveKit as `carbonio-videoserver.service`, running as user 
   `carbonio-proxy` to reach it;
 - creates the LiveKit API key pair once for the whole cluster, in Consul under `carbonio-videoserver/livekit/`, and
   writes it to `/etc/carbonio/videoserver/livekit-keys.yaml` (owner `root:videoserver`, mode `0640`);
-- fills `rtc.node_ip` in `livekit.yaml` when it is empty, with the first of: the `nat_1_1_mapping` of a previous
-  Janus configuration in `/etc/janus/janus.jcfg`, the public IPv4 address returned by `ifconfig.me`, the first local
-  address of the host. A value already set is never changed;
+- creates `livekit.env` when it does not exist, with `NODE_IP` set to the first of: a `node_ip` still in
+  `livekit.yaml`, the `nat_1_1_mapping` of a previous Janus configuration in `/etc/janus/janus.jcfg`, the public IPv4
+  address returned by `ifconfig.me`, the first local address of the host. An existing `livekit.env` is never changed;
 - restarts `carbonio-videoserver-sidecar.service` and `carbonio-videoserver.service`.
 
 ### Check the node IP after the installation
 
-`rtc.node_ip` is the address the clients send audio and video to, like `nat_1_1_mapping` for Janus. Check it:
+`NODE_IP` is the address the clients send audio and video to, like `nat_1_1_mapping` for Janus. Check it:
 
 ```bash
-grep node_ip /etc/carbonio/videoserver/livekit.yaml
+cat /etc/carbonio/videoserver/livekit.env
 ```
 
-Set it by hand when the detected value is wrong:
+Edit it by hand when the detected value is wrong:
 
 - **Different IPs for outgoing and incoming traffic**: `ifconfig.me` returns the outgoing address; set the public
   address the clients reach.
@@ -46,18 +50,24 @@ Set it by hand when the detected value is wrong:
 - **Users joining from different networks**: set a public address reachable from both the internal and the external
   networks, and allow it in the firewall and NAT rules of both.
 
-```yaml
-rtc:
-  node_ip: "203.0.113.102"
+```bash
+NODE_IP=203.0.113.102
 ```
 
-After every change to `livekit.yaml`, restart the video server:
+After every change to `livekit.env` or `livekit.yaml`, restart the video server:
 
 ```bash
 systemctl restart carbonio-videoserver.service
 ```
 
-A restart disconnects every participant of the meetings running on this node.
+A restart disconnects every participant of the meetings running on this node. The service does not start without
+`livekit.env`: run the setup again to recreate it. A `node_ip` in the `rtc` section of `livekit.yaml` takes precedence
+over `livekit.env`; leave it out.
+
+Upgrading from an earlier proof-of-concept build, whose setup wrote `rtc.node_ip` into `livekit.yaml`: the package moves
+that value to `livekit.env` and restores the packaged `livekit.yaml` without a prompt. If you had also changed other
+settings in `livekit.yaml`, dpkg handles it as an edited configuration file as usual, and the setup reports when a
+`node_ip` is still there.
 
 ### Ports
 
@@ -72,8 +82,8 @@ UDP need the Carbonio TURN server.
 
 ### Other settings
 
-- LiveKit stops on any key it does not know. When an upgrade ships a new `livekit.yaml`, merge your `node_ip` into it
-  (dpkg keeps the packaged file as `livekit.yaml.dpkg-dist` if you keep yours).
+- LiveKit stops on any key it does not know. If you edited `livekit.yaml` and an upgrade ships a new one, merge your
+  changes into it (dpkg keeps the packaged file as `livekit.yaml.dpkg-dist` if you keep yours).
 - Do not change `port`, `bind_addresses` or `key_file`: the Mesh sidecar, its health check and the setup rely on them.
 - Keep `token_revocation.enabled: true`: Carbonio relies on it to remove a participant from a meeting.
 - Clients receive no STUN or TURN server unless you set `rtc.stun_servers` or `rtc.turn_servers`. Upstream LiveKit
