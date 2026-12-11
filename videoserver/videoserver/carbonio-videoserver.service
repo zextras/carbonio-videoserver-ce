@@ -9,13 +9,16 @@ PartOf=carbonio.target
 [Service]
 Type=simple
 ExecStart=/opt/zextras/common/bin/livekit-server --config /etc/carbonio/videoserver/livekit.yaml
+# LiveKit waits for every participant to leave on the first signal and closes the rooms on the second
+ExecStop=-/bin/kill -TERM $MAINPID
+ExecStop=/bin/sleep 1
+ExecStop=-/bin/kill -TERM $MAINPID
 User=videoserver
 Group=videoserver
 Restart=on-failure
 LimitNOFILE=65536
 TasksMax=infinity
 Nice=-10
-# LiveKit waits for every participant to leave on SIGTERM: a stop during a meeting ends with SIGKILL
 TimeoutStopSec=10s
 
 [Install]
