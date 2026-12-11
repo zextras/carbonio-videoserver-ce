@@ -9,6 +9,75 @@ Carries the audio and video of Carbonio meetings. Community edition.
 
 - Installation: [Carbonio CE guide](https://docs.zextras.com/carbonio-ce/html/install/toc.html)
 
+> Proof of concept: this branch ships [LiveKit](https://github.com/livekit/livekit) server 1.14.0 instead of Janus.
+> It is not a release.
+
+## Configuration
+
+The package installs LiveKit as `carbonio-videoserver.service`, running as user `videoserver`. Its configuration is
+`/etc/carbonio/videoserver/livekit.yaml`: your edits survive package upgrades.
+
+### What the setup does
+
+`pending-setups` runs `carbonio-videoserver setup` (pending setup 621), which:
+
+- registers the `carbonio-videoserver` service in Carbonio Mesh and allows `carbonio-ws-collaboration` and
+  `carbonio-proxy` to reach it;
+- creates the LiveKit API key pair once for the whole cluster, in Consul under `carbonio-videoserver/livekit/`, and
+  writes it to `/etc/carbonio/videoserver/livekit-keys.yaml` (owner `root:videoserver`, mode `0640`);
+- fills `rtc.node_ip` in `livekit.yaml` when it is empty, with the first of: the `nat_1_1_mapping` of a previous
+  Janus configuration in `/etc/janus/janus.jcfg`, the public IPv4 address returned by `ifconfig.me`, the first local
+  address of the host. A value already set is never changed;
+- restarts `carbonio-videoserver-sidecar.service` and `carbonio-videoserver.service`.
+
+### Check the node IP after the installation
+
+`rtc.node_ip` is the address the clients send audio and video to, like `nat_1_1_mapping` for Janus. Check it:
+
+```bash
+grep node_ip /etc/carbonio/videoserver/livekit.yaml
+```
+
+Set it by hand when the detected value is wrong:
+
+- **Different IPs for outgoing and incoming traffic**: `ifconfig.me` returns the outgoing address; set the public
+  address the clients reach.
+- **Video server not exposed to the Internet (LAN-only deployments)**: set the private IP of the host.
+- **Users joining from different networks**: set a public address reachable from both the internal and the external
+  networks, and allow it in the firewall and NAT rules of both.
+
+```yaml
+rtc:
+  node_ip: "203.0.113.102"
+```
+
+After every change to `livekit.yaml`, restart the video server:
+
+```bash
+systemctl restart carbonio-videoserver.service
+```
+
+A restart disconnects every participant of the meetings running on this node.
+
+### Ports
+
+| Port        | Protocol | Open to                                  | Purpose                                          |
+|-------------|----------|------------------------------------------|--------------------------------------------------|
+| 20000-40000 | UDP      | clients (Internet), TURN server          | audio and video, same rule as Janus              |
+| 7880        | TCP      | nobody: listens on `127.0.0.1` only      | API and signalling, reached through the Mesh     |
+
+Browsers reach the signalling through the Carbonio proxy on 443/TCP (WebSocket), under `/services/videoserver/`.
+There is no ICE/TCP port, no embedded TURN server and no Prometheus listener; clients behind a firewall that blocks
+UDP need the Carbonio TURN server.
+
+### Other settings
+
+- LiveKit stops on any key it does not know. When an upgrade ships a new `livekit.yaml`, merge your `node_ip` into it
+  (dpkg keeps the packaged file as `livekit.yaml.dpkg-dist` if you keep yours).
+- Do not change `port`, `bind_addresses` or `key_file`: the Mesh sidecar, its health check and the setup rely on them.
+- Health: `curl http://127.0.0.1:7880/` answers `OK`. Logs: `journalctl -u carbonio-videoserver.service`.
+- `/usr/lib/sysctl.d/60-carbonio-videoserver.conf` raises the UDP buffer limits.
+
 [contributors-badge]: https://img.shields.io/github/contributors/zextras/carbonio-videoserver-ce "Contributors"
 [contributors]: https://github.com/zextras/carbonio-videoserver-ce/graphs/contributors "Contributors"
 [activity-badge]: https://img.shields.io/github/commit-activity/m/zextras/carbonio-videoserver-ce "Activity"
