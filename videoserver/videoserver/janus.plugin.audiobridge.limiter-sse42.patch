@@ -1,0 +1,29 @@
+--- a/src/plugins/audiobridge-deps/limiter/limiter.c
++++ b/src/plugins/audiobridge-deps/limiter/limiter.c
+@@ -47,6 +47,7 @@
+ #include <immintrin.h>
+ #include <cpuid.h>
+
++#if defined(__AVX2__)
+ static int has_avx2(void) {
+     unsigned int eax, ebx, ecx, edx;
+     /* 1. CPUID leaf 1: AVX + OSXSAVE */
+@@ -71,6 +72,7 @@
+     /* AVX2 — bit 5 of EBX */
+     return (ebx & (1u << 5)) != 0;
+ }
++#endif
+ static int has_sse42(void) {
+     unsigned int eax, ebx, ecx, edx;
+     if (__get_cpuid(1, &eax, &ebx, &ecx, &edx)) {
+@@ -533,8 +535,8 @@
+         __m128 input_levels = _mm_loadu_ps(&envelope[i]);
+
+         /* Create masks for the three conditions */
+-        __m128 mask_low = _mm_cmp_ps(input_levels, threshold_low, _CMP_LE_OQ);
+-        __m128 mask_high = _mm_cmp_ps(input_levels, threshold_high, _CMP_GE_OQ);
++        __m128 mask_low = _mm_cmple_ps(input_levels, threshold_low);
++        __m128 mask_high = _mm_cmpge_ps(input_levels, threshold_high);
+         __m128 mask_mid = _mm_andnot_ps(mask_low, _mm_andnot_ps(mask_high, ones));
+
+         /* Calculate scaling factors for each case */

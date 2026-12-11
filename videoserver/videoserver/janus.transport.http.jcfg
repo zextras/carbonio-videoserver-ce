@@ -24,6 +24,8 @@ general: {
 									# (default=false, since without a proxy in the middle this could be abused)
 	#mhd_connection_limit = 1020		# Open connections limit in libmicrohttpd (default=1020)
 	#mhd_debug = false					# Ask libmicrohttpd to write warning and error messages to stderr (default=false)
+	max_queued_events = 1			# Events kept for a session that never long-polls, oldest dropped first
+									# (default=1, 0=unlimited): ws-collaboration never long-polls
 }
 
 # Janus can also expose an admin/monitor endpoint, to allow you to check

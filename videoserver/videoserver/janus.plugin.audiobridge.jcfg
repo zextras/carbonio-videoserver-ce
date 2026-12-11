@@ -56,6 +56,13 @@ general: {
 	# In case you want to use strings instead (e.g., a UUID), set string_ids to true.
 	string_ids = true
 
+	# Muted participants whose Opus settings are the room defaults share a
+	# single encode of the room mix instead of encoding it once each; in
+	# rooms with audiolevel_event, so do unmuted ones after a second under
+	# the room's audio_level_average and -65 dBov. Rooms can override this
+	# with "encode_once" at create. Needs a restart.
+	encode_once = true
+
 	# Normally, all AudioBridge participants will join by negotiating a WebRTC
 	# PeerConnection: the plugin also supports adding participants that will
 	# use plain RTP, though, be it for supporting legacy users (e.g., SIP

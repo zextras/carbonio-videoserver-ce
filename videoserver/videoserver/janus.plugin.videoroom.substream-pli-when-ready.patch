@@ -1,0 +1,20 @@
+--- a/src/plugins/janus_videoroom.c
++++ b/src/plugins/janus_videoroom.c
+@@ -12083,7 +12083,7 @@
+ 									json_object_set_new(event, "substream", json_integer(stream->sim_context.substream));
+ 									gateway->push_event(msg->handle, &janus_videoroom_plugin, NULL, event, NULL);
+ 									json_decref(event);
+-								} else {
++								} else if(g_atomic_int_get(&stream->ready)) {
+ 									/* Send a PLI */
+ 									janus_videoroom_reqpli(ps, "Simulcasting substream change");
+ 								}
+@@ -12102,7 +12102,7 @@
+ 									json_object_set_new(event, "temporal", json_integer(stream->sim_context.templayer));
+ 									gateway->push_event(msg->handle, &janus_videoroom_plugin, NULL, event, NULL);
+ 									json_decref(event);
+-								} else {
++								} else if(g_atomic_int_get(&stream->ready)) {
+ 									/* Send a PLI */
+ 									janus_videoroom_reqpli(ps, "Simulcasting temporal layer change");
+ 								}

@@ -1,0 +1,27 @@
+--- a/src/plugins/janus_audiobridge.c
++++ b/src/plugins/janus_audiobridge.c
+@@ -9993,10 +9993,11 @@
+ 		return;
+ 	if(level == 127 && silence)
+ 		*silence = TRUE;
+-	if(participant->room && participant->room->audiolevel_event) {
++	janus_audiobridge_room *audiobridge = g_atomic_pointer_get(&participant->room);
++	if(audiobridge && audiobridge->audiolevel_event) {
+ 		/* We need to detect who's talking: update our monitoring stuff */
+-		int audio_active_packets = participant->room ? participant->room->audio_active_packets : 100;
+-		int audio_level_average = participant->room ? participant->room->audio_level_average : 25;
++		int audio_active_packets = audiobridge->audio_active_packets;
++		int audio_level_average = audiobridge->audio_level_average;
+ 		/* Check if we need to override those with user specific properties */
+ 		if(participant->user_audio_active_packets > 0)
+ 			audio_active_packets = participant->user_audio_active_packets;
+@@ -10021,8 +10022,7 @@
+ 			participant->audio_active_packets = 0;
+ 			participant->audio_dBov_sum = 0;
+ 			/* Only notify in case of state changes */
+-			janus_audiobridge_room *audiobridge = participant->room;
+-			if(audiobridge && notify_talk_event) {
++			if(notify_talk_event) {
+ 				janus_mutex_lock(&audiobridge->mutex);
+ 				json_t *event = json_object();
+ 				json_object_set_new(event, "audiobridge", json_string(participant->talking ? "talking" : "stopped-talking"));
