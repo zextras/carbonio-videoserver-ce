@@ -1,0 +1,53 @@
+--- a/pkg/service/roommanager.go
++++ b/pkg/service/roommanager.go
+@@ -30,7 +30,6 @@
+ 
+ 	"github.com/pkg/errors"
+ 
+-	"github.com/livekit/mediatransportutil/pkg/rtcconfig"
+ 	"github.com/livekit/protocol/auth"
+ 	"github.com/livekit/protocol/codecs/mime"
+ 	"github.com/livekit/protocol/egress"
+@@ -1101,12 +1100,10 @@
+ 		tlsOnly = false
+ 	}
+ 
+-	hasSTUN := false
+ 	if r.config.TURN.Enabled {
+ 		var urls []string
+ 		if r.config.TURN.UDPPort > 0 && !tlsOnly {
+ 			// UDP TURN is used as STUN
+-			hasSTUN = true
+ 			for _, ip := range r.config.RTC.NodeIP.ToStringSlice() {
+ 				urls = append(urls, fmt.Sprintf("turn:%s?transport=udp", net.JoinHostPort(ip, strconv.Itoa(int(r.config.TURN.UDPPort)))))
+ 			}
+@@ -1120,7 +1117,6 @@
+ 			password, err := r.turnAuthHandler.CreatePassword(apiKey, principal, expiry)
+ 			if err != nil {
+ 				participant.GetLogger().Warnw("could not create turn password", err)
+-				hasSTUN = false
+ 			} else {
+ 				iceServers = append(iceServers, &livekit.ICEServer{
+ 					Urls:       urls,
+@@ -1132,7 +1128,6 @@
+ 	}
+ 
+ 	if len(rtcConf.TURNServers) > 0 {
+-		hasSTUN = true
+ 		for _, s := range r.config.RTC.TURNServers {
+ 			if tlsOnly && s.Protocol != "tls" {
+ 				continue
+@@ -1183,13 +1178,8 @@
+ 	}
+ 
+ 	if len(rtcConf.STUNServers) > 0 {
+-		hasSTUN = true
+ 		iceServers = append(iceServers, iceServerForStunServers(r.config.RTC.STUNServers))
+ 	}
+-
+-	if !hasSTUN {
+-		iceServers = append(iceServers, iceServerForStunServers(rtcconfig.DefaultStunServers))
+-	}
+ 	return iceServers
+ }
+ 

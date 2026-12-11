@@ -44,3 +44,9 @@ path = "videoserver/**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2023 Zextras s.r.l"
 SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = "videoserver/videoserver/livekit-*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = ["2023 LiveKit, Inc.", "2026 Zextras <https://www.zextras.com>"]
+SPDX-License-Identifier = "Apache-2.0"

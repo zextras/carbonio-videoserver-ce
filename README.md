@@ -75,6 +75,10 @@ UDP need the Carbonio TURN server.
 - LiveKit stops on any key it does not know. When an upgrade ships a new `livekit.yaml`, merge your `node_ip` into it
   (dpkg keeps the packaged file as `livekit.yaml.dpkg-dist` if you keep yours).
 - Do not change `port`, `bind_addresses` or `key_file`: the Mesh sidecar, its health check and the setup rely on them.
+- Keep `token_revocation.enabled: true`: Carbonio relies on it to remove a participant from a meeting.
+- Clients receive no STUN or TURN server unless you set `rtc.stun_servers` or `rtc.turn_servers`. Upstream LiveKit
+  hands out public Google and Twilio STUN servers in that case; this package removes that fallback
+  (`livekit-no-default-stun-servers.patch`), so browsers never contact a third-party STUN server, as with Janus.
 - Health: `curl http://127.0.0.1:7880/` answers `OK`. Logs: `journalctl -u carbonio-videoserver.service`.
 - `/usr/lib/sysctl.d/60-carbonio-videoserver.conf` raises the UDP buffer limits.
 
