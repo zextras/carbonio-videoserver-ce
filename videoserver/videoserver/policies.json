@@ -3,9 +3,6 @@
     {
       "carbonio-videoserver/": {
         "policy": "write"
-      },
-      "carbonio-message-broker/": {
-        "policy": "read"
       }
     }
   ],
