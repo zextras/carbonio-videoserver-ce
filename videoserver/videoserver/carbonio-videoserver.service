@@ -1,17 +1,22 @@
 [Unit]
-Description=Zextras Videoserver
+Description=Carbonio Videoserver
+Documentation=https://docs.zextras.com/
 Wants=network.target
+Requires=network-online.target
+After=network-online.target
 PartOf=carbonio.target
 
 [Service]
 Type=simple
-ExecStart=/opt/zextras/common/bin/janus
+ExecStart=/opt/zextras/common/bin/livekit-server --config /etc/carbonio/videoserver/livekit.yaml
 User=videoserver
 Group=videoserver
 Restart=on-failure
 LimitNOFILE=65536
 TasksMax=infinity
 Nice=-10
+# LiveKit waits for every participant to leave on SIGTERM: a stop during a meeting ends with SIGKILL
+TimeoutStopSec=10s
 
 [Install]
 WantedBy=multi-user.target

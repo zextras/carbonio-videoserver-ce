@@ -1,155 +1,73 @@
-_pkgver="1.4.0"
+_livekit_ver="1.14.0"
+_go_ver="1.27.5"
 pkgbase="carbonio-videoserver"
 pkgname=("${pkgbase}-ce" "${pkgbase}-confs-ce")
-pkgver="1.4.14"
+pkgver="1.4.14+poc.livekit"
 pkgrel="1"
-pkgdesc="An open source, general purpose, WebRTC server"
+pkgdesc="LiveKit WebRTC SFU for Carbonio meetings (proof of concept)"
 arch=('x86_64')
 maintainer="Zextras <packages@zextras.com>"
 url="https://zextras.com"
 depends__apt=(
-  "carbonio-curl"
-  "carbonio-ffmpeg"
-  "carbonio-libnice"
-  "carbonio-libopus"
-  "carbonio-librabbitmq-c"
-  "carbonio-libsrtp"
-  "carbonio-libusrsctp"
-  "carbonio-openssl"
   "carbonio-videoserver-confs-ce"
   "cdebconf"
+  "curl"
   "debconf"
   "dialog"
-  "libc6"
-  "libconfig9"
-  "libglib2.0-0"
-  "libjansson4"
-  "libmicrohttpd12"
-  "libogg0"
   "libterm-readline-gnu-perl"
+  "openssl"
   "pending-setups"
   "service-discover"
   "service-discover-base"
   "service-discover-template"
-  "zlib1g"
-)
-depends__ubuntu_noble=(
-  "carbonio-curl"
-  "carbonio-ffmpeg"
-  "carbonio-libnice"
-  "carbonio-libopus"
-  "carbonio-librabbitmq-c"
-  "carbonio-libsrtp"
-  "carbonio-libusrsctp"
-  "carbonio-openssl"
-  "carbonio-videoserver-confs-ce"
-  "cdebconf"
-  "debconf"
-  "dialog"
-  "libc6"
-  "libconfig9"
-  "libglib2.0-0t64"
-  "libjansson4"
-  "libmicrohttpd12t64"
-  "libogg0"
-  "libterm-readline-gnu-perl"
-  "pending-setups"
-  "service-discover"
-  "service-discover-base"
-  "service-discover-template"
-  "zlib1g"
 )
 depends__yum=(
-  "carbonio-curl"
-  "carbonio-ffmpeg"
-  "carbonio-libnice"
-  "carbonio-libopus"
-  "carbonio-librabbitmq-c"
-  "carbonio-libsrtp"
-  "carbonio-libusrsctp"
-  "carbonio-openssl"
   "carbonio-videoserver-confs-ce"
-  "jansson"
-  "libconfig"
-  "libmicrohttpd"
-  "libogg"
+  "curl"
+  "openssl"
   "pending-setups"
   "service-discover"
   "service-discover-base"
   "service-discover-template"
-  "zlib"
-)
-makedepends__apt=(
-  "autoconf"
-  "automake"
-  "git"
-  "libconfig-dev"
-  "libglib2.0-dev"
-  "libjansson-dev"
-  "libmicrohttpd-dev"
-  "libogg-dev"
-  "libtool-bin"
-  "zlib1g-dev"
-)
-makedepends__yum=(
-  "autoconf"
-  "automake"
-  "git"
-  "glib2-devel"
-  "jansson-devel"
-  "libconfig-devel"
-  "libmicrohttpd-devel"
-  "libogg-devel"
-  "libtool"
-  "zlib-devel"
 )
 section="comm"
 priority="important"
 source=(
-  "https://github.com/meetecho/janus-gateway/archive/refs/tags/v${_pkgver}.tar.gz"
-  "janus.eventhandler.rabbitmqevh.reconnect.patch"
+  "https://github.com/livekit/livekit/archive/refs/tags/v${_livekit_ver}.tar.gz"
+  "https://go.dev/dl/go${_go_ver}.linux-amd64.tar.gz"
   "621-carbonio-videoserver.sh"
+  "60-carbonio-videoserver.conf"
   "carbonio-videoserver"
+  "carbonio-videoserver-configs"
+  "carbonio-videoserver-sidecar-legacy.service"
+  "carbonio-videoserver-sidecar.service"
   "carbonio-videoserver-template.hcl"
   "carbonio-videoserver.service"
-  "carbonio-videoserver-sidecar.service"
-  "carbonio-videoserver-sidecar-legacy.service"
-  "carbonio-videoserver-configs"
   "intentions.json"
-  "janus.jcfg.sample"
-  "janus.eventhandler.rabbitmqevh.jcfg.sample"
-  "janus.plugin.audiobridge.jcfg"
-  "janus.plugin.videoroom.jcfg"
-  "janus.transport.http.jcfg"
-  "janus.transport.rabbitmq.jcfg"
+  "livekit.yaml"
   "policies.json"
   "service-protocol.json"
 )
 sha256sums=(
-  'ba0d588ad2500e98cdc82e3dc2051c37ba52fa4ff374d92cfcd1145eb4315596'
-  '986c8ce2e8a0e58117579bba8a7350d7c49cb0bb3c6e3333501309bbac87780c'
+  'be703c4c2c70b644039ffe4eec44e88fdb72eb6556c8dc5dc48120987873532d'
+  '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91'
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
+  '4b7db7cba0abdd1c8dcb6d5e1d4fc77baaf3d4b76f4c3763a71e77aae09222db'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
-  'd85fbbc8d7f6e719ee9999b0a8012725ec54a417937ac2160e9a7ef29c7590bf'
-  '1b5e5d4ccaf2194890d2eaec59c6f2b1255a36f738ccec958809d5837da1e587'
-  'd6b6a4d72555d1931365dcfdad26c01453831dc9b1b1e9a17f4b71cdfd15cd48'
+  'dab0f83a11df5367fc04befebcb395e467a7d38189d2a84eca0fd0c172bd6a67'
   'e9356df33318d350c0eec141b4bb2dc728efa44f031afb9349c5aaa806574379'
-  '20a666472fb5fc41fad08ca51de291f4b65b98ffc77e6a79636674a890ed1b1c'
-  'f93b86989d642c9879e86b7b24b7144fd300c7e40e77934a2c9cc4261fed9068'
-  'd272e7f8f349a6732819a88f80c660a331d4d01fd37a1194db1c09b4bd50be37'
-  '2039c8903202d0384443582218faa66a021d279b22a5a72a40c0b5cf427715fe'
-  'c33707f44368f3ff6bd0335eff484e0fcd3c56837b1a2a6f1be3902c9045ce6c'
-  '91ff9b22276484258f55e9b57bf4898e9c2121d720ff56587d014d9d5c965ede'
-  'f6a3cd01ca9d91bea54c6b8999cd2db156d2717a46024cd511be250613bf9353'
-  '172cd1cbe4e4cf029b567e73ccf1cfebe8fecda0d6b2cbe8195cc9a833e7f9c8'
-  'cbe699652a2569ac1c5b9d9dd983d8d3788013c346a5c247425e460398771455'
+  'd6b6a4d72555d1931365dcfdad26c01453831dc9b1b1e9a17f4b71cdfd15cd48'
+  '50f7fb9bda1b6b1900ace1819ea157be15bf82c622550b3e880684a685a1eb18'
+  '725e12d14fe755df8119f66314b7c43d8b83c78bdfe7a4d5ac33a2226e870f39'
+  'bdb466f87742a061b7d76c3e81f1efb1a6ff33102d023bcc47fca3b3f225abd1'
+  '24ab38caa6d641f5e832408e216610152cc6f408cb6adb4b4c6e217b88f6888f'
+  'c1ed0a9a6f1c5780043447d3ddfde60a4a1c879f77865426e68d6f241866a5fa'
   '53883f4fdfc51da84691ec7ac74378dc8337fb8514ef1de66dc1a24e9b290ba1'
 )
 
 _package_common() {
-  cd "${srcdir}/janus-gateway-${_pkgver}"
-  make DESTDIR="${pkgdir}" install
-
+  install -Dm755 "${srcdir}/livekit-server" \
+    "${pkgdir}/opt/zextras/common/bin/livekit-server"
   install -Dm755 "${srcdir}/carbonio-videoserver" \
     "${pkgdir}/usr/bin/carbonio-videoserver"
   install -Dm644 "${srcdir}/carbonio-videoserver.service" \
@@ -166,10 +84,8 @@ _package_common() {
     "${pkgdir}/etc/carbonio/videoserver/service-discover/policies.json"
   install -Dm644 "${srcdir}/service-protocol.json" \
     "${pkgdir}/etc/carbonio/videoserver/service-discover/service-protocol.json"
-  rm -rf "${pkgdir}"/etc/janus
-  rm -rf "${pkgdir}"/opt/zextras/common/share/doc
-  rm -rf "${pkgdir}"/opt/zextras/common/share/man
-  rm -rf "${pkgdir}"/opt/zextras/common/share/janus/demos/
+  install -Dm644 "${srcdir}/60-carbonio-videoserver.conf" \
+    "${pkgdir}/usr/lib/sysctl.d/60-carbonio-videoserver.conf"
 }
 
 _package_legacy() {
@@ -212,6 +128,7 @@ _postinst_apt_common() {
 }
 
 _postinst() {
+  sysctl -q -p /usr/lib/sysctl.d/60-carbonio-videoserver.conf >/dev/null 2>&1 || :
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload >/dev/null 2>&1 || :
     systemctl enable carbonio-videoserver.service >/dev/null 2>&1 || :
@@ -226,57 +143,24 @@ _postinst_message() {
   echo "======================================================"
 }
 
-prepare() {
-  cd "${srcdir}/janus-gateway-${_pkgver}"
-  patch -p1 <"${srcdir}/janus.eventhandler.rabbitmqevh.reconnect.patch"
-}
-
 build() {
-  cd "${srcdir}/janus-gateway-${_pkgver}"
-  export CFLAGS="-I/opt/zextras/common/include -ffile-prefix-map=${srcdir}=."
-  export LDFLAGS="-Wl,-rpath,/opt/zextras/common/lib \
-    -Wl,-rpath,/opt/zextras/common/lib64 \
-    -Wl,-rpath-link,/opt/zextras/common/lib \
-    -Wl,-rpath-link,/opt/zextras/common/lib64 \
-    -L/opt/zextras/common/lib \
-    -L/opt/zextras/common/lib64 \
-    -L/usr/lib/x86_64-linux-gnu \
-    -L/usr/lib"
-  export PKG_CONFIG_PATH="/opt/zextras/common/lib/pkgconfig:/opt/zextras/common/lib64/pkgconfig"
+  export GOROOT="${srcdir}/go"
+  export PATH="${GOROOT}/bin:${PATH}"
+  export GOPATH="${srcdir}/gopath"
+  export GOCACHE="${srcdir}/gocache"
+  export GOMODCACHE="${srcdir}/gomodcache"
+  export GOTOOLCHAIN=local
+  export GOFLAGS="-buildvcs=false -modcacherw"
+  export CGO_ENABLED=0
+  export GOOS=linux
+  export GOARCH=amd64
+  export GOAMD64=v1
+  case "${CROSS_COMPILE}" in
+    aarch64*) export GOARCH=arm64 ;;
+  esac
 
-  _host_flag=""
-  _build_flag=""
-  if [ -n "${CROSS_COMPILE}" ]; then
-    export CC="${CROSS_COMPILE}gcc"
-    export CXX="${CROSS_COMPILE}g++"
-    export AR="${CROSS_COMPILE}ar"
-    export RANLIB="${CROSS_COMPILE}ranlib"
-    _host_flag="--host=${CROSS_COMPILE_HOST}"
-    _build_flag="--build=$(gcc -dumpmachine)"
-    # Resolve transitive deps of libavcodec.so (libvpx, libx264) for cross-linker
-    export LDFLAGS="-Wl,--copy-dt-needed-entries ${LDFLAGS}"
-  fi
-
-  ./autogen.sh
-  ./configure \
-    --disable-all-handlers \
-    --disable-all-plugins \
-    --disable-all-transports \
-    --disable-docs \
-    --disable-json-logger \
-    --disable-turn-rest-api \
-    --enable-plugin-audiobridge \
-    --enable-plugin-videoroom \
-    --enable-post-processing \
-    --enable-rabbitmq \
-    --enable-rabbitmq-event-handler \
-    --enable-rest \
-    --disable-websockets \
-    --prefix=/opt/zextras/common \
-    --sysconfdir /etc \
-    ${_host_flag} ${_build_flag}
-
-  make
+  cd "${srcdir}/livekit-${_livekit_ver}"
+  go build -trimpath -ldflags "-s -w" -o "${srcdir}/livekit-server" ./cmd/server
 }
 
 package_carbonio-videoserver-ce() {
@@ -295,15 +179,12 @@ package_carbonio-videoserver-ce__ubuntu_jammy() {
 }
 
 package_carbonio-videoserver-confs-ce() {
-  pkgdesc="Janus WebRTC server configuration files for Carbonio CE"
+  pkgdesc="LiveKit videoserver configuration for Carbonio CE"
   depends=()
-  cd "${srcdir}"
-  install -Dm644 "janus.jcfg.sample" "${pkgdir}/etc/janus/janus.jcfg.sample"
-  install -Dm644 "janus.eventhandler.rabbitmqevh.jcfg.sample" "${pkgdir}/etc/janus/janus.eventhandler.rabbitmqevh.jcfg.sample"
-  install -Dm644 "janus.plugin.audiobridge.jcfg" "${pkgdir}/etc/janus/janus.plugin.audiobridge.jcfg"
-  install -Dm644 "janus.plugin.videoroom.jcfg" "${pkgdir}/etc/janus/janus.plugin.videoroom.jcfg"
-  install -Dm644 "janus.transport.http.jcfg" "${pkgdir}/etc/janus/janus.transport.http.jcfg"
-  install -Dm644 "janus.transport.rabbitmq.jcfg" "${pkgdir}/etc/janus/janus.transport.rabbitmq.jcfg"
+  depends__apt=()
+  depends__yum=()
+  backup=("etc/carbonio/videoserver/livekit.yaml")
+  install -Dm644 "${srcdir}/livekit.yaml" "${pkgdir}/etc/carbonio/videoserver/livekit.yaml"
 }
 
 postinst__apt() {
@@ -332,7 +213,7 @@ postrm__apt() {
     fi
 
     rm -f /etc/carbonio/videoserver/service-discover/token
-    rm -f /etc/janus/janus.jcfg /etc/janus/janus.eventhandler.rabbitmqevh.jcfg
+    rm -f /etc/carbonio/videoserver/livekit-keys.yaml
     rm -f /etc/zextras/service-discover/carbonio-videoserver.env
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload >/dev/null 2>&1 || :
@@ -342,7 +223,7 @@ postrm__apt() {
 
 postrm__yum() {
   rm -f /etc/carbonio/videoserver/service-discover/token
-  rm -f /etc/janus/janus.jcfg /etc/janus/janus.eventhandler.rabbitmqevh.jcfg
+  rm -f /etc/carbonio/videoserver/livekit-keys.yaml
   rm -f /etc/zextras/service-discover/carbonio-videoserver.hcl
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload >/dev/null 2>&1 || :

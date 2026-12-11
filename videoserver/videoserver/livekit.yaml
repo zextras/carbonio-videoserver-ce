@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Zextras <https://www.zextras.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Carbonio videoserver: LiveKit server 1.14.0.
+# LiveKit refuses to start on a key it does not know, so this file must match the installed version.
+# Apply changes with: systemctl restart carbonio-videoserver.service
+
+port: 7880
+bind_addresses:
+  - "127.0.0.1"
+key_file: /etc/carbonio/videoserver/livekit-keys.yaml
+
+rtc:
+  # Address the clients send media to. Setup fills it only when empty.
+  node_ip: ""
+  advertise_internal_ip: true
+  use_external_ip: false
+  port_range_start: 20000
+  port_range_end: 40000
+  tcp_port: 0
+
+room:
+  auto_create: false
+  # Only what the web client publishes and the videorecorder converts
+  enabled_codecs:
+    - mime: audio/opus
+    - mime: video/VP8
+    - mime: video/H264
+
+token_revocation:
+  enabled: true
+
+turn:
+  enabled: false
+
+logging:
+  level: info
