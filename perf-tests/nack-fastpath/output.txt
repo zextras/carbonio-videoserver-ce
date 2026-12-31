@@ -1,0 +1,19 @@
+debconf: delaying package configuration, since apt-utils is not installed
+cases=15 seeds=1..100 packets_per_case_seed=10000
+per seed variants: vindex = seed%3 (audio seeds use vindex 0), audio = (seed/3)%2, clock step mode = seed%4 (0: 1..30ms, 1: 0ms, 2: 200..400ms, 3: mixed 0/1..30/200..400ms)
+case in-order             packets=1000000 nacks_emitted=0 fast=999900 slow=0 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case loss-1%              packets=1000000 nacks_emitted=14876 fast=763405 slow=236495 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case loss-5%              packets=1000000 nacks_emitted=75244 fast=579336 slow=420564 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case loss-20%             packets=1000000 nacks_emitted=299703 fast=306931 slow=692969 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case burst-loss           packets=1000000 nacks_emitted=291267 fast=644277 slow=355623 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case reorder-swap1-10     packets=1000000 nacks_emitted=0 fast=920165 slow=79735 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case duplicates           packets=1000000 nacks_emitted=0 fast=949770 slow=50130 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case wrap-65535           packets=1000000 nacks_emitted=0 fast=999900 slow=0 no-walk(empty/reset)=100 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case jump-fwd>160/>1000   packets=1000000 nacks_emitted=0 fast=984779 slow=0 no-walk(empty/reset)=15221 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case jump-back>160/>1000  packets=1000000 nacks_emitted=0 fast=977717 slow=7313 no-walk(empty/reset)=14970 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case jump-random          packets=1000000 nacks_emitted=3681 fast=969228 slow=15959 no-walk(empty/reset)=14813 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case keyframe-resets      packets=1000000 nacks_emitted=0 fast=979870 slow=0 no-walk(empty/reset)=20130 rtx_cleanup_entries_at_end=0 sdp_resets=0
+case rfc4588-rtx+loss     packets=1000000 nacks_emitted=109022 fast=500286 slow=489721 no-walk(empty/reset)=9993 rtx_cleanup_entries_at_end=32066 sdp_resets=0
+case sdp-ssrc-reset       packets=1000000 nacks_emitted=69205 fast=652273 slow=327936 no-walk(empty/reset)=19791 rtx_cleanup_entries_at_end=0 sdp_resets=19692
+case mix                  packets=1000000 nacks_emitted=177426 fast=504184 slow=456008 no-walk(empty/reset)=39808 rtx_cleanup_entries_at_end=44882 sdp_resets=19939
+TOTAL packets=15000000 mismatches=0 fast=11732021 slow=3132453 no-walk=135526

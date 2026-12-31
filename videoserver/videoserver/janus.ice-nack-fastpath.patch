@@ -1,0 +1,112 @@
+diff --git a/src/ice.c b/src/ice.c
+index b689d3f..df53a36 100644
+--- a/src/ice.c
++++ b/src/ice.c
+@@ -3009,12 +3009,16 @@ static void janus_ice_cb_nice_recv(NiceAgent *agent, guint stream_id, guint comp
+ 						if(rtcp_ctx && (int16_t)(new_seqn - rtcp_ctx->max_seq_nr) > 0) {
+ 							JANUS_LOG(LOG_HUGE, "[%"SCNu64"] Keyframe received with a highest sequence number, resetting NACK queue\n", handle->handle_id);
+ 							janus_seq_list_free(&medium->last_seqs[vindex]);
++							medium->seq_pending[vindex] = 0;
++							medium->seq_len[vindex] = 0;
+ 						}
+ 					}
+ 				}
+ 				guint16 cur_seqn;
+ 				int last_seqs_len = 0;
+ 				janus_mutex_lock(&medium->mutex);
++				int pending_before = medium->seq_pending[vindex];
++				int len_before = medium->seq_len[vindex];
+ 				janus_seq_info **last_seqs = &medium->last_seqs[vindex];
+ 				janus_seq_info *cur_seq = *last_seqs;
+ 				if(cur_seq) {
+@@ -3030,6 +3034,10 @@ static void janus_ice_cb_nice_recv(NiceAgent *agent, guint stream_id, guint comp
+ 					JANUS_LOG(LOG_WARN, "[%"SCNu64"] Big sequence number jump %hu -> %hu (%s stream #%d)\n",
+ 						handle->handle_id, cur_seqn, new_seqn, video ? "video" : "audio", vindex);
+ 					janus_seq_list_free(last_seqs);
++					medium->seq_pending[vindex] = 0;
++					medium->seq_len[vindex] = 0;
++					pending_before = 0;
++					len_before = 0;
+ 					cur_seq = NULL;
+ 					cur_seqn = new_seqn - (guint16)1;
+ 				}
+@@ -3037,6 +3045,7 @@ static void janus_ice_cb_nice_recv(NiceAgent *agent, guint stream_id, guint comp
+ 				GSList *nacks = NULL;
+ 				gint64 now = janus_get_monotonic_time();
+
++				int added = 0;
+ 				if(janus_seq_in_range(new_seqn, cur_seqn, LAST_SEQS_MAX_LEN)) {
+ 					/* Add new seq objs forward */
+ 					while(cur_seqn != new_seqn) {
+@@ -3047,15 +3056,23 @@ static void janus_ice_cb_nice_recv(NiceAgent *agent, guint stream_id, guint comp
+ 						seq_obj->state = (cur_seqn == new_seqn) ? SEQ_RECVED : SEQ_MISSING;
+ 						janus_seq_append(last_seqs, seq_obj);
+ 						last_seqs_len++;
++						added++;
++						if(seq_obj->state == SEQ_MISSING)
++							medium->seq_pending[vindex]++;
+ 					}
+ 				}
+-				if(cur_seq) {
++				if(cur_seq && added > 0 && pending_before == 0) {
++					/* No old node can change state: the backward scan would be a no-op */
++					last_seqs_len += len_before;
++				} else if(cur_seq) {
+ 					/* Scan old seq objs backwards */
+ 					while(cur_seq != NULL) {
+ 						last_seqs_len++;
+ 						if(cur_seq->seq == new_seqn) {
+ 							JANUS_LOG(LOG_HUGE, "[%"SCNu64"] Received missed sequence number %"SCNu16" (%s stream #%d)\n",
+ 								handle->handle_id, cur_seq->seq, video ? "video" : "audio", vindex);
++							if(cur_seq->state == SEQ_MISSING || cur_seq->state == SEQ_NACKED)
++								medium->seq_pending[vindex]--;
+ 							cur_seq->state = SEQ_RECVED;
+ 						} else if(cur_seq->state == SEQ_MISSING && now - cur_seq->ts > SEQ_MISSING_WAIT) {
+ 							JANUS_LOG(LOG_HUGE, "[%"SCNu64"] Missed sequence number %"SCNu16" (%s stream #%d), sending 1st NACK\n",
+@@ -3087,6 +3104,7 @@ static void janus_ice_cb_nice_recv(NiceAgent *agent, guint stream_id, guint comp
+ 								handle->handle_id, cur_seq->seq, video ? "video" : "audio", vindex);
+ 							nacks = g_slist_prepend(nacks, GUINT_TO_POINTER(cur_seq->seq));
+ 							cur_seq->state = SEQ_GIVEUP;
++							medium->seq_pending[vindex]--;
+ 						}
+ 						if(cur_seq == *last_seqs) {
+ 							/* Just processed head */
+@@ -3097,9 +3115,12 @@ static void janus_ice_cb_nice_recv(NiceAgent *agent, guint stream_id, guint comp
+ 				}
+ 				while(last_seqs_len > LAST_SEQS_MAX_LEN) {
+ 					janus_seq_info *node = janus_seq_pop_head(last_seqs);
++					if(node->state == SEQ_MISSING || node->state == SEQ_NACKED)
++						medium->seq_pending[vindex]--;
+ 					g_free(node);
+ 					last_seqs_len--;
+ 				}
++				medium->seq_len[vindex] = last_seqs_len;
+
+ 				guint nacks_count = g_slist_length(nacks);
+ 				if(nacks_count) {
+diff --git a/src/ice.h b/src/ice.h
+index 1df6516..ae15d44 100644
+--- a/src/ice.h
++++ b/src/ice.h
+@@ -635,6 +635,8 @@ struct janus_ice_peerconnection_medium {
+ 	guint nack_sent_recent_cnt;
+ 	/*! \brief List of recently received sequence numbers (as a support to NACK generation, for each simulcast SSRC) */
+ 	janus_seq_info *last_seqs[3];
++	/*! \brief Number of nodes in last_seqs in state SEQ_MISSING or SEQ_NACKED, and total nodes in last_seqs (for each simulcast SSRC) */
++	gint seq_pending[3], seq_len[3];
+ 	/*! \brief Stats for incoming data (audio/video/data) */
+ 	janus_ice_stats in_stats;
+ 	/*! \brief Stats for outgoing data (audio/video/data) */
+diff --git a/src/sdp.c b/src/sdp.c
+index 2db76ee..e6afbdb 100644
+--- a/src/sdp.c
++++ b/src/sdp.c
+@@ -661,6 +661,8 @@ int janus_sdp_process_remote(void *ice_handle, janus_sdp *remote_sdp, gboolean r
+ 						}
+ 						if(medium->last_seqs[vindex])
+ 							janus_seq_list_free(&medium->last_seqs[vindex]);
++						medium->seq_pending[vindex] = 0;
++						medium->seq_len[vindex] = 0;
+ 						janus_mutex_unlock(&medium->mutex);
+ 					}
+ 					medium->ssrc_peer[vindex] = medium->ssrc_peer_new[vindex];

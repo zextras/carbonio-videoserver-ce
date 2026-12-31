@@ -50,3 +50,15 @@ path = "videoserver/videoserver/janus.*"
 precedence = "override"
 SPDX-FileCopyrightText = ["Meetecho s.r.l.", "2026 Zextras <https://www.zextras.com>"]
 SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = "perf-tests/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Zextras"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = "perf-tests/*/impl_*.c"
+precedence = "override"
+SPDX-FileCopyrightText = ["Meetecho s.r.l.", "2026 Zextras <https://www.zextras.com>"]
+SPDX-License-Identifier = "GPL-3.0-only"
