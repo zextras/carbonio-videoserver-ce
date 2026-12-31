@@ -1,0 +1,13 @@
+patches applied to new: 10, to orig: 9
+static check: PASS
+	libopus.so.0 => /home/mattogalvagni/IdeaProjects/videoserver-cpu-2026-12-30/artifacts/published-devel/x/carbonio-libopus_1.6.1-2jammy_amd64/opt/zextras/common/lib/libopus.so.0 (0x00007aafa3ad3000)
+opus: libopus 1.6.1
+cases 300 (stereo 35, long-run 12), frames 1344000, zero frames 1064342, shared frames 22887, setting changes 455, encoder destroy/create 240
+rate 8000: cases 24, frames served from the cache 18263
+rate 16000: cases 227, frames served from the cache 283404
+rate 24000: cases 29, frames served from the cache 197
+rate 48000: cases 20, frames served from the cache 1635
+long runs (30000+ zero frames, 16 kHz, default bitrate): 12 cases, 140000 frames served
+onsets with reset 2712
+L1 vs today+reset-at-onset: packets differing 0, cases with a difference 0
+RESULT: PASS

@@ -118,6 +118,7 @@ source=(
   "janus.internal-metrics.patch"
   "janus.ice-nack-fastpath.patch"
   "janus.ice-traffic-check.patch"
+  "janus.plugin.audiobridge.zero-mix-cache.patch"
   "621-carbonio-videoserver.sh"
   "carbonio-videoserver"
   "carbonio-videoserver-template.hcl"
@@ -148,6 +149,7 @@ sha256sums=(
   '47ec7eb949ee3c3e24053a54be58ce333ef9562685cf70246fb70b68eb8f3393'
   '8c6eaa1c2033add6e98f948633096e1465eeb4f8e917d8b9674000d08eda59d9'
   '177a07b05e7e5488edea83ae22aaa84274c991f02acefe4211a453aefcdb0985'
+  '07290f58e6bc129527d8dfb02430d0f6dab670dd26f0227ffd66e71b0a989a3c'
   'c474d6228fa89a5ddb79a5fae444efd4fee8d7a24fc5e31c5a9d60022a6556c5'
   '7fb066fc10f9e5811c7c8e4c20e909a65b4ee2217d1e11752923d8627d1fdd45'
   'b97e3b26a5ef5d2b1813d57a54454ab87273cbde03d4a5f41c85fdb7ba504df5'
@@ -259,6 +261,7 @@ prepare() {
   patch -p1 <"${srcdir}/janus.internal-metrics.patch"
   patch -p1 <"${srcdir}/janus.ice-nack-fastpath.patch"
   patch -p1 <"${srcdir}/janus.ice-traffic-check.patch"
+  patch -p1 <"${srcdir}/janus.plugin.audiobridge.zero-mix-cache.patch"
 }
 
 build() {
