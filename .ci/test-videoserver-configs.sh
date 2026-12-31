@@ -86,6 +86,12 @@ STUB_API_SECRET='rotated-secret' STUB_RABBITMQ_PASSWORD='rotated-password' "$CON
 assert_contains "$JANUS_CFG" 'api_secret = "rotated-secret"'
 assert_contains "$EVH_CFG" 'password = "rotated-password"'
 
+# The per-second media stats events are off, also when the live file still has the old default.
+assert_matches "$JANUS_CFG" '^[[:space:]]*stats_period = 0$'
+edit "$JANUS_CFG" 's|^\([[:space:]]*\)stats_period = 0|\1#stats_period = 5|'
+"$CONFIGS"
+assert_matches "$JANUS_CFG" '^[[:space:]]*stats_period = 0$'
+
 # Values the admin set by hand survive a re-render.
 edit "$JANUS_CFG" 's|nat_1_1_mapping = .*|nat_1_1_mapping = "198.51.100.1,10.0.0.1"|'
 edit "$JANUS_CFG" 's|rtp_port_range = .*|rtp_port_range = "30000-31000"|'
