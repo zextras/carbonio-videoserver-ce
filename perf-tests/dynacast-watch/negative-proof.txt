@@ -1,0 +1,5 @@
+write to a publisher stream subscribers list without dyn_idle reset:
+3455: ps->subscribers = g_slist_append(ps->subscribers, stream);
+3516: ps->subscribers = g_slist_append(ps->subscribers, stream);
+10700: ps->subscribers = g_slist_append(ps->subscribers, data_stream);
+10787: ps->subscribers = g_slist_append(ps->subscribers, data_stream);
