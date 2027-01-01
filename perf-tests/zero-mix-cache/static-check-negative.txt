@@ -1,0 +1,10 @@
+CHECK FAIL line 7280: encoder created without encoding_mutex: participant->encoder = opus_encoder_create(audiobridge->sampling_rate,
+CHECK FAIL line 6815: encoder created or destroyed without an epoch bump under encoding_mutex: opus_encoder_destroy(participant->encoder);
+CHECK FAIL line 6816: encoder created or destroyed without an epoch bump under encoding_mutex: participant->encoder = NULL;
+CHECK FAIL line 7315: raw opus_encoder_ctl outside the creation window: opus_encoder_ctl(participant->encoder, OPUS_SET_COMPLEXITY(participant->opus_complexity));
+CHECK FAIL line 7317: raw opus_encoder_ctl outside the creation window: opus_encoder_ctl(participant->encoder, OPUS_SET_BITRATE(participant->opus_bitrate));
+CHECK FAIL line 7376: bumped ctl without encoding_mutex: janus_audiobridge_participant_encoder_ctl(participant, OPUS_SET_INBAND_FEC(participant->fec));
+CHECK FAIL line 7377: bumped ctl without encoding_mutex: janus_audiobridge_participant_encoder_ctl(participant, OPUS_SET_PACKET_LOSS_PERC(participant->expected_loss));
+CHECK FAIL line 8183: encoder created or destroyed without an epoch bump under encoding_mutex: opus_encoder_destroy(participant->encoder);
+CHECK FAIL line 8185: encoder created or destroyed without an epoch bump under encoding_mutex: participant->encoder = new_encoder;
+static check: FAIL (9)

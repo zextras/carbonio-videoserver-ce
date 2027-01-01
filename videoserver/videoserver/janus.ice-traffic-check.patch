@@ -1,0 +1,22 @@
+--- a/src/ice.c
++++ b/src/ice.c
+@@ -527,6 +527,10 @@
+ 	janus_ice_outgoing_traffic *t = (janus_ice_outgoing_traffic *)source;
+ 	return (g_async_queue_length(t->handle->queued_packets) > 0);
+ }
++static gboolean janus_ice_outgoing_traffic_check(GSource *source) {
++	janus_ice_outgoing_traffic *t = (janus_ice_outgoing_traffic *)source;
++	return (g_async_queue_length(t->handle->queued_packets) > 0);
++}
+ static gboolean janus_ice_outgoing_traffic_dispatch(GSource *source, GSourceFunc callback, gpointer user_data) {
+ 	janus_ice_outgoing_traffic *t = (janus_ice_outgoing_traffic *)source;
+ 	int ret = G_SOURCE_CONTINUE;
+@@ -552,7 +556,7 @@
+ }
+ static GSourceFuncs janus_ice_outgoing_traffic_funcs = {
+ 	janus_ice_outgoing_traffic_prepare,
+-	NULL,	/* We don't need check */
++	janus_ice_outgoing_traffic_check,	/* Packets pushed while polling must be dispatched in the same iteration */
+ 	janus_ice_outgoing_traffic_dispatch,
+ 	janus_ice_outgoing_traffic_finalize,
+ 	NULL, NULL

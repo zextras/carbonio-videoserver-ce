@@ -1,0 +1,5 @@
+Differential test of the NACK fast path (janus.ice-nack-fastpath.patch).
+gen.py extracts the janus_seq_* helpers and the NACK block (keyframe check to nacks_count) from an ice.c, so the original and the patched blocks are the real source text.
+Run (needs docker), with ORIG = unpatched-by-this-branch ice.c (Janus + the 9 existing patches) and NEW = ice.c with janus.ice-nack-fastpath applied (on this branch: only that patch on top of the 9 existing ones):
+  docker run --rm -u 0 -e SEEDS=100 -e PACKETS=10000 -v <dir with these files and ice.orig.c ice.new.c sdp.orig.c sdp.new.c>:/w ubuntu:22.04 bash /w/run.sh /w/ice.orig.c /w/ice.new.c /w/sdp.orig.c /w/sdp.new.c
+Seeds 1..SEEDS, PACKETS per case and seed, 15 cases; per seed: vindex 0/1/2 or audio, clock step modes 0 ms / 1-30 ms / 200-400 ms / mixed. Also compares rtx_nacked key sets and pending_nacked_cleanup counts (RFC4588 flag on) and runs the sdp.c SSRC-change reset (extracted from sdp.c), checked right after the reset. output.txt is the full output of the run reported in the study.
